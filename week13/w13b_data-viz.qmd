@@ -24,6 +24,7 @@ language:
   title-block-published: "Presented on"
   title-block-modified: "Page last modified"
   other-links-title: "Also this week"
+bibliography: ../references.bib
 ---
 
 ------------------------------------------------------------------------
@@ -33,20 +34,14 @@ language:
 ## Introduction
 
 Data visualization is a critical step in data analysis,
-both to explore your data and to communicate your findings:
-plots can reveal patterns and trends that are hard to see in raw data.
-In this lecture, you will learn how to create informative,
-publication-ready plots with the [_ggplot2_ {{< fa external-link >}}](https://ggplot2.tidyverse.org/){target="_blank"} package,
-while you keep exploring the RNA-seq gene count table from Monday.
+both to explore your data and to communicate your findings.
+In this lecture, you will learn how to create plots with the
+[_ggplot2_ {{< fa external-link >}}](https://ggplot2.tidyverse.org/){target="_blank"} package.
 
-_ggplot2_ is based on the **"Grammar of Graphics"**,
-a set of rules to describe plots,
-and creates plots **layer by layer**:
-you start with your data,
-and then add layers that e.g. represent the data points ("geoms"),
-change the colors, or add axis labels.
-Because you can add as many layers as you want,
-plots are fully customizable.
+_ggplot2_ is based on the **"Grammar of Graphics"** [@wilkinson2005; @wickham2010],
+a set of rules to describe plots.
+It creates plots **layer by layer**,
+and because you can add as many layers as you want, plots are highly customizable.
 
 ### Overview & learning goals
 
@@ -61,17 +56,16 @@ In this lecture, you will learn:
 ### Setting up
 
 With your `week13` folder open in Positron,
-[Create a new Quarto document](/week12/w12b_r-basics.html#creating-a-quarto-document)
+[create a new Quarto document](/week12/w12b_r-basics.html#creating-a-quarto-document)
 `week13b.qmd`, and modify the YAML header.
 
 ## Package and data prep
 
 ### Load the tidyverse
 
-Load the _tidyverse_, which includes _ggplot2_:
+Load the _tidyverse_, which includes _ggplot2_, as you can see in the output below:
 
 ```{r}
-#| message: false
 library(tidyverse)
 ```
 
@@ -80,11 +74,55 @@ library(tidyverse)
 We'll use the gene count table and the metadata from Monday:
 
 ```{r eval=FALSE}
+# Read the gene count table:
 counts <- read_tsv(
   "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
 )
+
+# Read the metadata table:
 meta <- read_tsv("../garrigos/meta/metadata.tsv")
 ```
+
+::: {.callout-note collapse="true"}
+#### Why is the `counts` command split across multiple lines? And adding a vertical ruler to the editor _(Click to expand)_
+
+Code is easier to read when lines are not too long,
+so coding style guides recommend a maximum line length.
+For R, the most widely used guide is the
+[tidyverse style guide {{< fa external-link >}}](https://style.tidyverse.org){target="_blank"},
+which recommends lines of **at most 80 characters**.
+
+Because the `read_tsv()` command is longer than 80 characters,
+the line is split with one argument per line.
+
+To see where the 80-character limit is while you type,
+you can add a vertical **ruler** to the editor.
+Open the Positron settings ({{< fa gear >}} > Settings) and search for "ruler":
+you should see the option "Editor: Rulers".
+
+![The Positron Settings UI, showing the "Editor: Rulers" setting.](/img/ruler-setting.png){fig-align="center" width="80%" fig-alt="Screenshot of the Positron Settings UI, showing the editor.rulers setting"}
+
+This option can't be changed in the UI,
+but you can click the **Edit in settings.json** link to open the JSON file
+and add these lines:
+
+```json
+"editor.rulers": [
+  80
+]
+```
+
+_(It's set up this way so you can add multiple rulers if you want.)_
+
+In the screenshot below, you can see the vertical ruler ---
+and a line that is too long:
+
+![](/img/ruler-example.png){fig-align="center" width="85%" fig-alt="Screenshot of the Positron editor, showing a vertical ruler at 80 characters"}
+
+Finally, Positron's code formatter Air can automatically break up long lines for you ---
+see the [section on Air](../bonus/r.qmd#formatting-code-with-air) on the bonus R page.
+
+:::
 
 ```{r echo=FALSE}
 #| message: false
@@ -96,8 +134,9 @@ meta <- read_tsv("../assets/week13/metadata.tsv")
 
 ### Prep the input data
 
-As on Monday, we'll reshape the count table to long format,
-and then add the treatment and time point of each sample with a join:
+Like in the previous class, we'll reshape the count table to long format,
+and then join with the metadata dataframe to add the treatment and time point
+of each sample:
 
 ```{r}
 counts_long <- counts |>
@@ -123,9 +162,10 @@ sample_stats <- counts_long |>
 sample_stats
 ```
 
-Because each sample has a single treatment and time point,
-adding these columns to `.by` still gives one row per sample,
-but keeps the `treatment` and `time` columns in the output.
+Why did we use `c(sample_id, treatment, time)` for `.by` instead of just `sample_id`?
+This was simply done to keep the `treatment` and `time` columns in the output.
+(Because each sample only has a single treatment and time point,
+adding these columns to `.by` does not make a difference to the summary values.)
 
 ## Creating a ggplot
 
@@ -156,19 +196,18 @@ sample_stats |>
 ```
 
 Either way, we get a **blank plot**.
-That's because we haven't told `ggplot()` _what_ to plot:
-we only specified the data frame.
-Next, we will map variables to the x and y axes with the aesthetics function `aes()`.
+That's because we haven't told `ggplot()` _what_ to plot: we only specified the data frame.
+Next, we will tell ggplot2 which variables to plot along the x and y axes.
 
 ### Aesthetic mappings (`aes`)
 
-**Aesthetic mappings** define how variables in the data are mapped to visual
-properties of the plot, and are specified with the `aes()` function.
-For example, its `x` argument defines the **variable (column)**
-to be plotted along the x-axis.
+So-called **aesthetic mappings** define how variables in the data are "mapped"
+to axes and other plot properties, and are specified with the `aes()` function.
+For example, its `x` argument defines the **variable (column)** to plot along the x-axis.
 
-Let's create a scatter plot with the library size on the x-axis and
-the number of detected genes on the y-axis:
+Say that we want to create a scatter plot of library size (along the x-axis)
+versus the number of detected genes (along the y-axis) ---
+we'd specify these mappings like this:
 
 ```{r}
 sample_stats |>
@@ -192,10 +231,8 @@ sample_stats |>
 
 Finally, we have a plot!
 
-Note that we use `+` rather than the pipe `|>` to add the geom:
-the pipe sends the data frame into ggplot,
-and from then on, we are **adding layers to the plot with** `+`.
-The `+` should always go at the end of a line, not at the start of the next one.
+Note that we used `+` rather than the pipe `|>` to add the geom:
+**adding layers to a ggplot is done with** `+`.
 
 <details class="details-quiz"><summary>What does this plot tell you about the relationship between these variables? How do you interpret that?</summary>
 
@@ -226,7 +263,7 @@ A few useful features of this pane:
 ## Mapping more variables
 
 Besides `x` and `y`, there are other aesthetics, such as `color`, `shape`, and `size`.
-Let's add a third variable to the scatter plot by coloring the points by `treatment`:
+Let's add a third one --- we'll color the points depending on the sample's `treatment`:
 
 ```{r}
 sample_stats |>
@@ -234,25 +271,22 @@ sample_stats |>
   geom_point()
 ```
 
-Now, each point is colored by the treatment of the sample.
-When a categorical variable is mapped to color,
+Note that when a categorical variable is mapped to color,
 _ggplot2_ **automatically assigns** a color to each category,
 and adds a **legend** that shows which color corresponds to which category.
 
 ::: exercise
-#### {{< fa user-edit >}} Exercise 1: Mapping versus setting colors
+#### {{< fa user-edit >}} Exercise 1: *Mapping* versus *setting* colors
 
-- Remove `color = treatment` from the code above,
-  and try each of the following two versions of the `geom_point()` line.
-  Compare the resulting plots: what happens to the colors and the legend?
+Remove `color = treatment` from the code above,
+and try each of the following two versions of the `geom_point()` line.
+Compare the resulting plots: what happens to the colors and the legend?
 
   a. `geom_point(color = "red")` --- a fixed value _outside_ `aes()`
   b. `geom_point(aes(color = "red"))` --- a fixed value _inside_ `aes()`
 
 <!----
-<details>
-
-<summary>Click for the solution</summary>
+<details><summary> {{< fa check-circle >}} _Click for the solution_</summary>
 
 a. Outside `aes()`, all points are red, and there is no legend
    (more on this below):
@@ -277,14 +311,15 @@ sample_stats |>
 
 </details>
 ---->
+:::
 
-- Create a scatter plot with `lib_size_M` on the x-axis and `n_detected` on the y-axis.
-  Color the points by `treatment`, and map `time` to the shape (`shape`) of the points.
+::: exercise
+#### {{< fa user-edit >}} Self-study exercise 1: A different mapping
 
-<!----
-<details>
+Create a scatter plot with `lib_size_M` on the x-axis and `n_detected` on the y-axis.
+Color the points by `treatment`, and map `time` to the shape (`shape`) of the points.
 
-<summary>Click for the solution</summary>
+<details><summary> {{< fa check-circle >}} _Click for the solution_</summary>
 
 ```{r}
 sample_stats |>
@@ -301,7 +336,6 @@ See the [_ggplot2_ documentation {{< fa external-link >}}](https://ggplot2.tidyv
 for other aesthetics that you can map variables to.
 
 </details>
----->
 
 :::
 
@@ -327,9 +361,10 @@ sample_stats |>
 
 ### Global and local mappings
 
-Mappings inside `ggplot()` are **global** and apply to all geom layers,
-whereas mappings inside a geom are **local** to that layer.
-To see the difference, let's add a second geom, `geom_smooth()`, which adds a trend line:
+Mappings set inside the `ggplot()` function are **global** and apply to all geom layers,
+while mappings set inside a geom function are **local** to that layer.
+To see the difference,
+let's start by adding a second geom, `geom_smooth()`, which adds a trend line:
 
 ```{r}
 sample_stats |>
@@ -347,12 +382,12 @@ and you can ignore it.
 
 Above, we mapped `color = treatment` at the **global** level inside `ggplot()`,
 so both the points and the lines are colored by treatment,
-and `geom_smooth()` fits a separate line for each treatment.
+and `geom_smooth()` fits a *separate line* for each treatment.
 
 Now, we'll map `color = treatment` at the **local** level inside `geom_point()` ---
 only the points are colored by treatment,
-while `geom_smooth()` fits a single line across all samples,
-in the default color (blue):
+while `geom_smooth()` fits a *single line* across all samples
+(and it does so in the default color, blue):
 
 ```{r}
 #| message: false
@@ -365,18 +400,19 @@ sample_stats |>
 ## Customizing plots
 
 Next, we'll change the look of our plot:
-its colors, titles and labels, and overall theme.
+colors, titles and labels, and overall theme.
 These functions work the same way for any type of plot.
 
 ### Adding labels and a theme
 
-To add a title and change the axis labels, use the `labs()` function,
+To add a title and change the axis **labels**, use the `labs()` function,
 with arguments `title`, `x`, and `y`.
-And to change the overall look of a plot,
-you can apply a pre-defined
+
+And to change the **overall look** of a plot, you can apply a pre-defined
 [**theme** {{< fa external-link >}}](https://ggplot2.tidyverse.org/reference/ggtheme.html){target="_blank"},
 such as `theme_minimal()`, `theme_classic()`, or `theme_bw()`.
-Let's do both, and apply `theme_bw()`:
+
+Here, we'll add a title and change the axis labels, and apply `theme_bw()`:
 
 ```{r}
 sample_stats |>
@@ -483,14 +519,14 @@ sample_stats |>
 
 ## Other geoms
 
-So far, we've only made scatter plots with `geom_point()`,
+So far, we've only made scatter plots (with `geom_point()`),
 but there are many other geoms to create different plot types.
-Here, we'll explore two additional ones, bar graphs and box plots.
+Here, we'll explore two additional ones, **bar graphs** and **box plots**.
 
 [This week's exercises](./w13_exercises.qmd) will also cover violin plots,
 while the [bonus page on plotting in R](/bonus/r-plotting.qmd)
-also covers histograms and a different way to make bar graphs.
-For more examples, see the
+also covers *histograms* and a different way to make bar graphs.
+For even more examples, see the
 [ggplot2 cheat sheet {{< fa external-link >}}](https://rstudio.github.io/cheatsheets/data-visualization.pdf){target="_blank"}.
 
 ::: {.callout-tip appearance="simple"}
@@ -501,7 +537,8 @@ consistent grammar.
 
 ### Bar graphs with `geom_col()`
 
-Bar graphs are commonly used to show a single number, like a mean or a count, per group.
+Bar graphs are commonly used to show a single number per sample or group,
+like a count or a mean.
 Let's plot the library size of each sample with `geom_col()`:
 
 ```{r}
@@ -534,8 +571,8 @@ sample_stats |>
 ### Box plots
 
 Is library size related to treatment?
-A box plot is a good way to answer this,
-because it shows the distribution of a numeric variable for each category of a categorical variable:
+A box plot is a good way to answer this, because it shows the distribution of a
+numeric variable for each category of a categorical variable:
 
 ```{r}
 sample_stats |>
@@ -545,14 +582,13 @@ sample_stats |>
 
 The _relictum_ samples have slightly larger libraries,
 and library sizes vary a lot among the control samples.
-But each box contains samples from both time points.
 
-
+But note that each box contains samples from both time points.
 To create **separate boxes for each time point**,
 we can map `time` to an aesthetic as before.
-We'll use the `fill` aesthetic to color the boxes by time point.
-For "filled" shapes like boxes, `color` only changes the outline,
-while `fill` changes the inside:
+We'll use the `fill` aesthetic to color the boxes by time point ---
+for "filled" shapes like boxes, `color` only changes the *outline*,
+while `fill` changes the *inside*:
 
 ```{r}
 sample_stats |>
@@ -564,31 +600,31 @@ sample_stats |>
 
 Above, the later time point (10 dpi) came first,
 because `time` is a character column whose values are **sorted alphabetically**.
+
 To fix this, you can turn the column into a **factor**,
 R's way of storing categorical data that allows to set of **custom order** of
-categories ("levels").
-This order is respected in plots, sorting, and statistical analyses.
+categories.
+This order is respected in plots, sorting, and statistical analyses
+(to learn more about factors,
+see [this section](/bonus/r.qmd#factors) of the R bonus page).
 
 We'll turn `time` into a factor with the earlier time point (24 hpi) first,
 by modifying the column with `mutate()`^[
-  Because we'll make more plots with this column,
-  we modify `sample_stats` itself.]:
+  Because we'll make more plots with this column, we modify `sample_stats` itself.] ---
+the `levels` argument of `factor()` defines the order of the categories:
 
 ```{r}
 sample_stats <- sample_stats |>
   mutate(time = factor(time, levels = c("24hpi", "10dpi")))
 ```
 
-Now, the time points are shown in the correct order:
+Now, the time points are shown in the correct order in the plot:
 
 ```{r}
 sample_stats |>
   ggplot(aes(x = treatment, y = lib_size_M, fill = time)) +
   geom_boxplot()
 ```
-
-(This clarifies that the large variation among the control samples
-is mostly due to the control samples at 10 dpi, which have smaller libraries.)
 
 ::: exercise
 #### {{< fa user-edit >}} Self-study exercises: Bar graphs and box plots
