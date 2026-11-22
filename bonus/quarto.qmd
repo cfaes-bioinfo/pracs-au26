@@ -36,30 +36,98 @@ This page contains additional Quarto material that builds on
 the [w14a lecture](../week14/w14a_quarto.qmd).
 You'll learn about chunk labels and figure captions, about two optional Positron features for Quarto documents,
 how to cite papers and software,
-how to avoid re-running slow code every time you render a document,
-and how to turn an existing R script into a Quarto document.
+and how to avoid re-running slow code every time you render a document.
 Finally, you'll see a few examples of using Claude
-to make slides, add references, and build a website with Quarto.
+to make slides, add references, convert an R script, and build a website with Quarto.
+
+To follow along, keep working in the `week14/week14a.qmd` document from the lecture.
+
+<details><summary>{{< fa file-code >}} &nbsp; _Click to see the expected contents of `week14a.qmd`_</summary>
+
+If you don't have this document, or want to start fresh,
+create `week14/week14a.qmd` and copy these contents into it:
+
+````{.markdown .file filename="week14a.qmd"}
+---
+title: "Week 14: Quarto"
+subtitle: "Beyond the basics"
+author: "Jane Doe"
+date: 2026-11-23
+format:
+  html:
+    toc: true
+    theme: darkly
+    embed-resources: true
+execute:
+  warning: false
+---
+
+```{{r}}
+#| message: false
+# Load packages
+library(tidyverse)
+
+# Define the input file paths
+counts_file <- "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
+
+# Define the output file paths
+outdir <- "results"
+plot_file <- "results/scatterplot.png"
+
+# Read the input files
+counts <- read_tsv(counts_file)
+```
+
+The gene count table contains `r nrow(counts)` genes.
+In sample S63, `r nrow(filter(counts, S63 == 0))` genes have a count of zero.
+
+```{{r}}
+#| fig-width: 5
+#| fig-height: 4
+#| out-width: "70%"
+counts |>
+  ggplot(aes(x = S63, y = S64)) +
+  geom_point()
+```
+
+```{{r}}
+sessionInfo()
+```
+````
+
+</details>
 
 ## Chunk labels
 
-You can give a chunk a **label** with `#| label: <label-name>`.
+When a document fails to render,
+Quarto's messages refer to the chunk that caused the problem
+by a name like `unnamed-chunk-3`,
+which doesn't tell you which chunk that is
+unless you count the chunks in your document.
+To get more informative names,
+you can give a chunk a **label** with `#| label: <label-name>`,
+which is then shown in these messages instead.
 Labels must be unique within a document and cannot contain spaces.
-They show up in messages during rendering,
-which makes it easier to find the chunk that caused a problem:
 
-```{r}
-#| label: my-first-chunk
-#| echo: fenced
-2 + 3
+For example, label the chunk at the top of your document `setup`:
+
+````{.markdown .file filename="week14a.qmd (excerpt)"}
+```{{r}}
+#| label: setup
+# Load packages
+library(tidyverse)
+
+# [...rest of the chunk...]
 ```
+````
 
 Labels that start with `fig-` have a special meaning:
 when you combine one with a figure caption (`fig-cap`),
 Quarto numbers the figure ("Figure 1"),
-and you can refer to it in your text with `@` followed by the label:
+and you can refer to it in your text with `@` followed by the label.
+Try this with the scatter plot chunk in your document:
 
-````{.markdown}
+````{.markdown .file filename="week14a.qmd (excerpt)"}
 ```{{r}}
 #| label: fig-counts
 #| fig-cap: "Gene counts in samples S63 and S64"
@@ -71,7 +139,9 @@ counts |>
 As shown in @fig-counts, the gene counts of the two samples are highly correlated.
 ````
 
-In the rendered document, `@fig-counts` becomes a link that reads "Figure 1".
+When you render, `@fig-counts` becomes a link that reads "Figure 1".
+
+<!--- TODO add screenshot ---->
 
 ## Positron features for Quarto documents
 
@@ -79,16 +149,21 @@ In the rendered document, `@fig-counts` becomes a link that reads "Figure 1".
 
 Positron can optionally show the output of each chunk right below it in the editor,
 as RStudio does by default.
-To turn this on, open the Settings and enable `quarto.inlineOutput.enabled`.
+To turn this on, open the Settings, type "inline output enabled",
+and enable `Quarto > Inline Output: Enabled` setting that should appear:
 
-With this setting turned on,
-Positron runs the code of each Quarto document in a separate R session,
-whose Console is not shown by default
-(to show it, enable `console.showNotebookConsoles`).
-The working directory of that R session is the document's folder,
-just like [when you render](../week14/w14a_quarto.qmd#the-working-directory-when-rendering-and-the-here-package).
-So, if your document is directly inside the folder you opened,
-your code works the same as in your regular Console.
+![](/img/positron-setting-quarto-inline-enabled2.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the Positron settings."}
+
+Now, the run buttons only appear when you hover over a chunk, and in a different
+format. Clicking the Play button will run a chunk and show its output below it:
+
+![](/img/positron-inline-chunk.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of a chunk in Positron with its output shown below it."}
+
+::: {.callout-ti appearance="simple"}
+Note that the working directory of chunks run that way is the document's folder,
+just like
+[when you render](../week14/w14a_quarto.qmd#the-working-directory-when-rendering-and-the-here-package).
+:::
 
 ### The visual editor
 
@@ -103,7 +178,7 @@ which is the same one you may have used for Markdown files in VS Code in
 since both use the Quarto extension.
 In the visual editor, you can format text and add elements like tables and images
 with toolbar buttons, and see roughly how your document will look as you write,
-much like in Word or Google Docs.
+much like in Word.
 
 To switch between the two editors,
 click the `...` button in the top-right of the editor,
@@ -126,7 +201,7 @@ This works in three steps:
 The most common bibliography format is **BibTeX**,
 whose files have the extension `.bib`.
 Each entry in a BibTeX file describes one reference,
-and starts with a **citation key** that you use to cite it ---
+and starts with an arbitrary **citation key** that you use to cite it ---
 `love2014` in this example:
 
 ```{.bibtex .file filename="references.bib"}
@@ -153,15 +228,18 @@ You rarely have to type these entries yourself:
   to look up a reference by its DOI, or search for it,
   and Quarto will add its entry to your bibliography file.
 
+To follow along, create a new file `references.bib` in your `week14` folder,
+and paste the entry above into it.
+
 ### Pointing to the bibliography file
 
-Add the `bibliography` key to your YAML header,
+Then, add the `bibliography` key to your YAML header,
 with the path to your `.bib` file
 (relative to the Quarto document, like other paths in the YAML header):
 
-```yaml
+```{.yaml .file filename="week14a.qmd (excerpt)"}
 ---
-title: "My report"
+title: "Week 14: Quarto"
 bibliography: references.bib
 ---
 ```
@@ -178,62 +256,73 @@ usually inside square brackets:
 | `[@love2014; @markowetz2015]`     | [@love2014; @markowetz2015]     |
 | `[see @love2014, p. 3]`           | [see @love2014, p. 3]           |
 
+<hr style="height:1pt; visibility:hidden;" />
+
 When you render the document, Quarto formats each citation,
 and adds a reference list with all cited references at the end of the document ---
 as you can see at the bottom of this page.
-To put the reference list elsewhere,
-for example before an appendix,
+Add a sentence that cites `love2014` to your `week14a.qmd`,
+render it, and check the reference list at the bottom.
+
+<!---- TODO ADD SCREENSHOT --->
+
+::: {.callout-note collapse="true"}
+#### Putting the reference list elsewhere _(Click to expand)_
+To put the reference list elsewhere, for example before an appendix,
 add an empty `refs` div in that spot:
 
-```markdown
+```{.markdown .file}
 ## References
 
 ::: {#refs}
 :::
 ```
+:::
 
-### Citation styles
+::: {.callout-note collapse="true"}
+#### Different citation styles _(Click to expand)_
 
 By default, Quarto uses the Chicago author-date style.
 To use a different style, such as that of the journal you are submitting to,
 download its `.csl` file from the [Zotero Style Repository {{< fa external-link >}}](https://www.zotero.org/styles){target="_blank"},
 and point to it with the `csl` key in the YAML header:
 
-```yaml
+```{.yaml .file}
 ---
 title: "My report"
 bibliography: references.bib
 csl: genome-biology.csl
 ---
 ```
+:::
 
 ## Avoiding slow re-renders with caching
 
-### Why caching?
-
 Every time you render a Quarto document,
-_all_ of its code is run again, in a new R session
-(see [how rendering works](../week14/w14a_quarto.qmd#how-rendering-works)).
+_all_ of its code is run again, in a new R session.
 That is what makes rendering reproducible,
-but it gets tedious when one chunk takes minutes to run ---
-like running `DESeq()` for a differential expression analysis next week ---
-while you're only editing the text.
+but it gets tedious when some of that code is slow.
 
-With **caching**, Quarto saves the results of a chunk the first time it runs,
+For code that is really slow, the recommended strategy is to
+[move it into an R script](r.qmd#put-slow-code-in-r-scripts-not-in-quarto-documents)
+that saves its results to files, and to run that script in a Slurm batch job.
+But that may be overkill when just a few chunks take, say, half a minute each.
+For such in-between cases, you can use **caching**:
+Quarto saves the results of a chunk the first time it runs,
 and loads those saved results in later renders instead of running the code again.
 
-### Turning on caching
+You can turn on caching for a **single chunk** with the `cache` chunk option:
 
-You can turn on caching for a single chunk with the `cache` chunk option:
-
+````{.markdown .file}
 ```{{r}}
 #| cache: true
 dds <- DESeq(dds)
 ```
+````
 
-Or for all chunks in the document, under `execute:` in the YAML header:
+Or for **all chunks** in the document, under `execute:` in the YAML header:
 
-```yaml
+```{.yaml .file}
 ---
 title: "My report"
 execute:
@@ -241,181 +330,29 @@ execute:
 ---
 ```
 
-The saved results go in a folder next to your document:
-for `report.qmd`, that is `report_cache`.
-Don't commit this folder to Git ---
-instead, [add it to your `.gitignore` file](../week05/w5b_git.qmd#ignoring-files-and-directories),
-for example with the pattern `*_cache/`.
+<hr style="height:1pt; visibility:hidden;" />
 
-Caching only affects rendering:
-when you run a chunk interactively, it always runs.
+::: {.callout-tip}
+#### Where do the cached results go?
+The saved results go in a subfolder in the same folder as your document,
+and has the same name as your document plus `_cache`.
+Don't commit such folders to Git --- instead, add a pattern like `*_cache/`
+[to your `.gitignore` file](../week05/w5b_git.qmd#ignoring-files-and-directories).
+:::
 
-### When cached results get outdated
+::: {.callout-note collapse="true"}
+### When cached results get outdated _(Click to expand)_
 
 A cached chunk is run again only when **its own code** (or its chunk options) changes.
 Quarto does _not_ check whether anything else that the chunk uses has changed,
 such as an object made in an earlier chunk, or an input file.
 In those cases, the rendered document will show outdated results.
-
-For that reason:
-
-- Only cache the slow chunks, rather than turning on caching for the whole document.
-- When an earlier chunk or an input file has changed,
-  re-run all cached chunks with the `--cache-refresh` option:
-
-  ```bash
-  quarto render report.qmd --cache-refresh
-  ```
-
-- Before you share final results,
-  render the document once with `--cache-refresh`, or with caching turned off.
-
-::: {.callout-note collapse="true"}
-#### What about `freeze`? _(Click to expand)_
-
-When you search for ways to speed up rendering,
-you'll also come across the `freeze` option.
-This option only applies to Quarto **projects**:
-folders with a `_quarto.yml` file, such as websites (like this one!) and books.
-With `freeze`, documents in a project are only re-run when their source file changes,
-rather than every time the whole project is rendered.
-
-`freeze` is not used when you render a single document,
-so for your own Quarto documents, use `cache` instead.
+For that reason, it's often better to only cache the slow chunks,
+rather than turning on caching for the whole document,
+so that fewer chunks can show outdated results.
 :::
 
-::: exercise
-#### {{< fa user-edit >}} Exercise: Caching
-
-1. Create a new Quarto document with a chunk that takes 5 seconds to run,
-   and prints the current time:
-
-   ```r
-   Sys.sleep(5)
-   Sys.time()
-   ```
-
-   Render the document twice: does it take equally long both times?
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   Yes: without caching, the chunk is run in each render,
-   so each render takes at least 5 seconds,
-   and the printed time changes.
-
-   </details>
-
-2. Add `#| cache: true` to the chunk, and render the document twice again.
-   What has changed, and what has been created in the Explorer?
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   The first render still takes 5 seconds,
-   but the second one is quick,
-   and shows the same time as the first one,
-   because the saved results are used instead of running the code.
-   A new folder with the same name as your document plus `_cache` has been created.
-
-   </details>
-
-3. Render the document from the terminal with the `--cache-refresh` option.
-   Is the printed time updated?
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   Yes: with `--cache-refresh`, the cached chunk is run again,
-   so the render takes 5 seconds and the time is updated.
-
-   </details>
-:::
-
-## Turning an R script into a Quarto document
-
-If you have R code in an R script (a `.R` file),
-you may want to turn it into a Quarto document,
-so you can add explanations and render a report with its results.
-
-### By hand
-
-The most straightforward way is to do it by hand:
-
-1. Create a new Quarto document, and add a YAML header.
-2. Paste the code into code chunks,
-   starting a new chunk at each logical step of your analysis,
-   like loading the data or making a plot.
-3. Turn comments that explain the code into Markdown text between the chunks,
-   and turn section comments into Markdown headers.
-4. Render the document to check that it works,
-   keeping in mind that the
-   [working directory may differ](../week14/w14a_quarto.qmd#the-working-directory-when-rendering-and-the-here-package)
-   from the one you ran the script in.
-
-### Using special comments
-
-Alternatively, you can mark up the script itself with special comments:
-
-- Lines starting with `#'` (a `#`, a single quote, and a space)
-  are Markdown text, including the YAML header.
-- Lines starting with `#|` are chunk options, just like in a Quarto document.
-- Lines starting with `#+` start a new chunk.
-  A new chunk is also started after each block of `#'` lines.
-
-For example:
-
-```{.r .file filename="analysis.R"}
-#' ---
-#' title: "My analysis"
-#' format:
-#'   html:
-#'     embed-resources: true
-#' ---
-
-#' ## Load the data
-#| message: false
-library(tidyverse)
-meta <- read_tsv("metadata.tsv")
-
-#' ## Count the samples
-#' The number of samples per treatment:
-meta |> count(treatment)
-```
-
-Because these lines start with `#`, the file is still a valid R script,
-which you can run as usual.
-But you can now also do one of two things with it:
-
-- **Render the script directly** to a report,
-  with `quarto render analysis.R`.
-- **Convert it to a Quarto document**,
-  by running the following in the R console,
-  which creates the file `analysis.qmd`:
-
-  ```r
-  knitr::spin("analysis.R", knit = FALSE, format = "qmd")
-  ```
-
-  You can then continue working in the Quarto document,
-  though you may want to tidy it up a bit,
-  for example to remove empty lines at the end of chunks.
-
-### Asking Claude
-
-You can also ask Claude to do the conversion, for example:
-
-> ***Turn scripts/analysis.R into a Quarto document analysis.qmd.***
-> ***Split the code into chunks at each logical step, with a Markdown header for each step,***
-> ***and turn the comments that explain the code into Markdown text.***
-> ***Don't change the code itself.***
-
-Claude's conversion is usually more polished than one with `knitr::spin()`,
-but compare the code in the new document with the code in the script,
-to make sure that Claude didn't change it along the way.
-Then, render the document,
-keeping in mind that the
-[working directory may differ](../week14/w14a_quarto.qmd#the-working-directory-when-rendering-and-the-here-package)
-from the one you ran the script in.
-
-## Quarto with Claude
+## Other Quarto options --- with some help from Claude
 
 Quarto can do much more than the HTML reports we've made in this course,
 and Claude is a good guide to features you haven't used before.
@@ -433,13 +370,12 @@ For example, to turn your [week 15 report](../week15/w15_exercises.qmd) into sli
 > ***for a 10-minute lab meeting presentation.***
 > ***Put one plot per slide, hide all code, and keep the inline code for any numbers.***
 
-Then, check that:
+Some things to check after that's done:
 
-- The numbers in the slides still come from inline code,
+- That the numbers in the slides still come from inline code,
   rather than being typed in,
   so that they stay correct when your analysis changes.
-- The slides render,
-  and that the plots fit on the slides
+- That the slides render, and that the plots fit on the slides
   (you may need to adjust the figure sizes with `fig-width` and `fig-height`).
 
 ### Adding references
@@ -458,6 +394,24 @@ or with `citation()` for R packages:
 Then, check that each entry in `references.bib` is for the reference you meant,
 for example by clicking its DOI link.
 
+### Converting an R script
+
+If you have R code in an R script (a `.R` file),
+you may want to turn it into a Quarto document,
+so you can add explanations and render a report with its results:
+
+> ***Turn scripts/analysis.R into a Quarto document analysis.qmd.***
+> ***Split the code into chunks at each logical step, with a Markdown header for each step,***
+> ***and turn the comments that explain the code into Markdown text.***
+> ***Don't change the code itself.***
+
+Then, compare the code in the new document with the code in the script,
+to make sure that Claude didn't change it along the way.
+Also check that the document renders,
+keeping in mind that the
+[working directory may differ](../week14/w14a_quarto.qmd#the-working-directory-when-rendering-and-the-here-package)
+from the one you ran the script in.
+
 ### A website
 
 This course's website is a Quarto **website**:
@@ -474,3 +428,5 @@ To see your website while you work on it,
 run `quarto preview` in the terminal, inside the website's folder.
 This renders the website, shows it in a browser,
 and updates it whenever you save a change to one of its pages.
+
+<hr style="height:1pt; visibility:hidden;" />
