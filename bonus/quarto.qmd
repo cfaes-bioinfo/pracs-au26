@@ -2,7 +2,7 @@
 title: "Additional Quarto material"
 subtitle: "Optional self-study content for week 14"
 pagetitle: "Bonus: Quarto"
-date: 2026-11-23
+date: 2026-11-22
 date-modified: last-modified
 author:
   - name: Jelmer Poelstra
@@ -56,7 +56,7 @@ date: 2026-11-23
 format:
   html:
     toc: true
-    theme: darkly
+    theme: cosmo
     embed-resources: true
 execute:
   warning: false
@@ -139,9 +139,16 @@ counts |>
 As shown in @fig-counts, the gene counts of the two samples are highly correlated.
 ````
 
-When you render, `@fig-counts` becomes a link that reads "Figure 1".
+When you render, `@fig-counts` becomes a clickable link that reads "Figure 1"
+(and hovering over it shows a popup with a preview of the figure):
 
-<!--- TODO add screenshot ---->
+![](/img/quarto-figure-crossref.png){fig-align="center" width="65%" fig-alt="Screenshot of the rendered document showing a figure caption and a cross-reference to it."}
+
+::: legend2
+The figure has a caption thanks to the `fig-cap` option,
+and the text below refers to it with `@fig-counts`,\
+which becomes a clickable link to the figure.
+:::
 
 ## Positron features for Quarto documents
 
@@ -155,17 +162,27 @@ and enable `Quarto > Inline Output: Enabled` setting that should appear:
 ![](/img/positron-setting-quarto-inline-enabled2.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the Positron settings."}
 
 Now, the run buttons only appear when you hover over a chunk, and in a different
-format. Clicking the Play button will run a chunk and show its output below it:
+format (see the top right corner of the screenshot below).
+Clicking the green Play button will run a chunk and show its output,
+which is a plot in this example, **right below it**:
 
-![](/img/positron-inline-chunk.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of a chunk in Positron with its output shown below it."}
+![](/img/positron-inline-chunk.png){fig-align="center" width="80%" .no-border fig-alt="Screenshot of a chunk in Positron with its output shown below it."}
 
-::: {.callout-ti appearance="simple"}
-Note that the working directory of chunks run that way is the document's folder,
+::: legend2
+With "Inline Output" enabled, chunk output is shown below the chunk,
+like a plot in this example.
+:::
+
+::: {.callout-tip appearance="simple"}
+Note that the **working directory** of chunks run that way is the document's folder,
 just like
 [when you render](../week14/w14a_quarto.qmd#the-working-directory-when-rendering-and-the-here-package).
 :::
 
 ### The visual editor
+
+::: {.columns}
+::: {.column width="55%"}
 
 So far, you've edited Quarto documents in the default **source editor**,
 where you type everything yourself:
@@ -180,13 +197,37 @@ In the visual editor, you can format text and add elements like tables and image
 with toolbar buttons, and see roughly how your document will look as you write,
 much like in Word.
 
-To switch between the two editors,
-click the `...` button in the top-right of the editor,
-and select "**Edit in Visual Mode**" or "**Edit in Source Mode**".
+To switch from source to visual mode,  click the "Text Editor" dropdown button
+in the top-right of the editor, and select
+"Quarto Visual Editor - Quarto" (top screenshot on the right).
 
-<!---- TODO: Add a Positron screenshot of a Quarto document in the visual editor ---->
+You'll then be asked to confirm that you want to switch to the visual editor
+(bottom screenshot on the right),
+since this may change the formatting of your Markdown source.
 
-## Citations and references
+Now, you'll have buttons across the top of the editor for formatting text,
+adding elements, and running code chunks, as shown in the screenshot below.
+Explore it a bit, and see whether you prefer it to the source editor for writing
+Quarto documents.
+
+:::
+::: {.column width="45%"}
+
+![](/img/positron-quarto-visual-mode-button.png){fig-align="center" width="90%" .no-border fig-alt="Screenshot of the button to switch between the source and visual editors in Positron."}
+
+![](/img/positron-quarto-visual-mode-confirmation.png){fig-align="center" width="80%" .no-border fig-alt="Screenshot of the confirmation dialog that appears when switching to the visual editor in Positron."}
+
+:::
+:::
+
+![](/img/positron-quarto-visual-editor.png){fig-align="center" width="90%" .no-border fig-alt="Screenshot of the visual editor in Positron."}
+
+
+::: {.callout-warning appearance="simple"}
+Note that inline output is not supported in the visual editor.
+:::
+
+## Citations
 
 Quarto can add citations and a reference list to your document,
 which is useful in reports, thesis chapters, and papers.
@@ -218,15 +259,17 @@ and starts with an arbitrary **citation key** that you use to cite it ---
 
 You rarely have to type these entries yourself:
 
-- Most journal websites have an "Export citation" or "Cite" button
-  with a BibTeX option.
-- Reference managers like [Zotero {{< fa external-link >}}](https://www.zotero.org){target="_blank"} can export your library,
-  or part of it, to a `.bib` file.
+- Most journal websites have an "Export citation" or "Cite" button with a BibTeX option.
+- Reference managers like
+  [Zotero {{< fa external-link >}}](https://www.zotero.org){target="_blank"}
+  can export your library, or part of it, to a `.bib` file.
 - For R packages, run `citation("<package-name>")` in the R console,
   which prints the package's preferred citation, including a BibTeX entry.
 - In Positron's visual editor, you can use "**Insert**" > "**Citation**"
   to look up a reference by its DOI, or search for it,
   and Quarto will add its entry to your bibliography file.
+- You can ask Claude to find the BibTeX entry for a paper or software package,
+  and paste it into your `.bib` file (see [below](#adding-references)).
 
 To follow along, create a new file `references.bib` in your `week14` folder,
 and paste the entry above into it.
@@ -259,12 +302,26 @@ usually inside square brackets:
 <hr style="height:1pt; visibility:hidden;" />
 
 When you render the document, Quarto formats each citation,
-and adds a reference list with all cited references at the end of the document ---
-as you can see at the bottom of this page.
-Add a sentence that cites `love2014` to your `week14a.qmd`,
-render it, and check the reference list at the bottom.
+and adds a reference list with all cited references at the end of the document.
 
-<!---- TODO ADD SCREENSHOT --->
+Add this sentence to your Quarto document:
+
+```{.markdown .file filename="week14a.qmd (excerpt)"}
+We use DESeq2 [@love2014] to perform differential expression analysis on the
+gene count data.
+```
+
+Then, render the document, and in the rendered document you should see:
+
+- That the citation has become a clickable link, and that you can hover over
+  it to see a preview of the reference:
+
+![](/img/quarto-citation-hover.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the rendered document showing a citation and a reference list."}
+
+- A reference list at the end of the document,
+  here with just the reference for the DESeq2 paper:
+
+![](/img/quarto-reference-list.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the rendered document showing a reference list."}
 
 ::: {.callout-note collapse="true"}
 #### Putting the reference list elsewhere _(Click to expand)_
