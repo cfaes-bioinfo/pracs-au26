@@ -610,7 +610,7 @@ div.csl-indent {
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>Why is the <code>counts</code> command split across multiple lines? And adding a vertical ruler to the editor <em>(Click to expand)</em>
+<span class="screen-reader-only">Note</span>Why is the <code>read_tsv()</code> command split across lines? (And how to add a ruler to the editor) <em>(Click to expand)</em>
 </div>
 <div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
 </div>
@@ -621,8 +621,7 @@ div.csl-indent {
 <p>To see where the 80-character limit is while you type, you can add a vertical <strong>ruler</strong> to the editor. Open the Positron settings (<i class="fa-solid fa-gear" aria-label="gear"></i> &gt; Settings) and search for “ruler”: you should see the option “Editor: Rulers”.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="../img/ruler-setting.png" class="img-fluid figure-img" style="width:80.0%" alt="Screenshot of the Positron Settings UI, showing the editor.rulers setting"></p>
-<figcaption>The Positron Settings UI, showing the “Editor: Rulers” setting.</figcaption>
+<p><img src="../img/ruler-setting.png" class="img-fluid quarto-figure quarto-figure-center figure-img" style="width:80.0%" alt="Screenshot of the Positron Settings UI, showing the Editor: Rulers setting"></p>
 </figure>
 </div>
 <p>This option can’t be changed in the UI, but you can click the <strong>Edit in settings.json</strong> link to open the JSON file and add these lines:</p>
@@ -695,7 +694,7 @@ div.csl-indent {
 # ℹ 12 more rows</code></pre>
 </div>
 </div>
-<p>Why did we use <code>c(sample_id, treatment, time)</code> for <code>.by</code> instead of just <code>sample_id</code>? This was simply done to keep the <code>treatment</code> and <code>time</code> columns in the output. (Because each sample only has a single treatment and time point, adding these columns to <code>.by</code> does not make a difference to the summary values.)</p>
+<p>Why did we use <code>c(sample_id, treatment, time)</code> for <code>.by</code> instead of just <code>sample_id</code>? This was simply done to keep the <code>treatment</code> and <code>time</code> columns in the output, because <code>summarize()</code> only keeps the <code>.by</code> columns and the new summary columns. (Because each sample only has a single treatment and time point, adding these columns to <code>.by</code> does not make a difference to the summary values.)</p>
 </section>
 </section>
 <section id="creating-a-ggplot" class="level2" data-number="3">
@@ -787,7 +786,6 @@ div.csl-indent {
 </div>
 </div>
 <p>Finally, we have a plot!</p>
-<p>Note that we used <code>+</code> rather than the pipe <code>|&gt;</code> to add the geom: <strong>adding layers to a ggplot is done with</strong> <code>+</code>.</p>
 <details class="details-quiz">
 <summary>
 What does this plot tell you about the relationship between these variables? How do you interpret that?
@@ -796,6 +794,18 @@ What does this plot tell you about the relationship between these variables? How
 Samples with more reads have more detected genes:
 the more reads you sequence,
 the more likely it is that lowly expressed genes get at least one read.
+----->
+</details>
+<p>Note that we used <code>+</code> rather than the pipe <code>|&gt;</code> to add the geom: <strong>adding layers to a ggplot is done with</strong> <code>+</code>.</p>
+<details class="details-quiz">
+<summary>
+What do you think would happen if you put the <code>+</code> at the start of the <code>geom_point()</code> line instead?
+</summary>
+<em>The answer will be added after the lecture.</em> <!----
+R treats the first line as a complete command and shows the empty plot with axes.
+Then, it runs `+ geom_point()` as a separate command,
+which gives the error "Cannot use `+` with a single argument" ---
+so always put the `+` at the end of a line.
 ----->
 </details>
 <div class="callout callout-style-default callout-note callout-titled">
@@ -928,7 +938,7 @@ sample_stats |>
 </div>
 <div id="callout-3" class="callout-3-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>Sometimes you want to give all points the same color or size. To <strong>map</strong> a variable to an aesthetic, put it inside <code>aes()</code>; to <strong>set</strong> an aesthetic to a fixed value, put it outside <code>aes()</code>, like with <code>geom_point(color = "red")</code> in the previous exercise.</p>
+<p>Sometimes you want to give all points the same color or size. To <strong>map</strong> a variable to an aesthetic, put it inside <code>aes()</code>; to <strong>set</strong> an aesthetic to a fixed value, put it outside <code>aes()</code>, like with <code>geom_point(color = "red")</code> in Exercise 1.</p>
 <p>Below, <code>color</code> is <em>mapped</em> to the <code>treatment</code> variable inside <code>aes()</code>, so it differs between points and gets a legend. By contrast, <code>size</code> is <em>set</em> to a fixed value outside <code>aes()</code>, so all points are equally large and there is no legend for size:</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>sample_stats <span class="sc">|&gt;</span></span>
@@ -1116,9 +1126,10 @@ sample_stats |>
 :::
 
 
-- The layers are added with `+`, not with the pipe `|>`
-  (ggplot2's error message even suggests this fix).
 - `red` needs quotes: without them, R looks for an object called `red`.
+  This is the first error R reports.
+- The layers are added with `+`, not with the pipe `|>`
+  (once `red` is fixed, ggplot2's error message even suggests this fix).
 - The `+` after `labs()` is missing.
   This mistake doesn't cause an error:
   R makes the plot without the theme,
@@ -1133,14 +1144,14 @@ sample_stats |>
 <section id="other-geoms" class="level2" data-number="6">
 <h2 data-number="6" class="anchored" data-anchor-id="other-geoms"><span class="header-section-number">6</span> Other geoms</h2>
 <p>So far, we’ve only made scatter plots (with <code>geom_point()</code>), but there are many other geoms to create different plot types. Here, we’ll explore two additional ones, <strong>bar graphs</strong> and <strong>box plots</strong>.</p>
-<p><a href="../week13/w13_exercises.html">This week’s exercises</a> will also cover violin plots, while the <a href="../bonus/r-plotting.html">bonus page on plotting in R</a> also covers <em>histograms</em> and a different way to make bar graphs. For even more examples, see the <a href="https://rstudio.github.io/cheatsheets/data-visualization.pdf" target="_blank">ggplot2 cheat sheet <i class="fa-solid fa-external-link" aria-label="external-link"></i></a>.</p>
+<p><a href="../week13/w13_exercises.html">This week’s exercises</a> also cover violin plots, and the <a href="../bonus/r-plotting.html">bonus page on plotting in R</a> covers <em>histograms</em> and a different way to make bar graphs. For even more examples, see the <a href="https://rstudio.github.io/cheatsheets/data-visualization.pdf" target="_blank">ggplot2 cheat sheet <i class="fa-solid fa-external-link" aria-label="external-link"></i></a>.</p>
 <div class="callout callout-style-simple callout-tip">
 <div class="callout-body d-flex">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-body-container">
-<p>Once you know the basic syntax of <em>ggplot</em>, it is relatively easy to make many different types of plots because of the package’s consistent grammar.</p>
+<p>Once you know the basic syntax of <em>ggplot2</em>, it is relatively easy to make many different types of plots because of the package’s consistent grammar.</p>
 </div>
 </div>
 </div>
@@ -1171,7 +1182,7 @@ sample_stats |>
 </div>
 <div id="callout-6" class="callout-6-contents callout-collapse collapse">
 <div class="callout-body-container callout-body">
-<p>The samples are shown in alphabetical order. To sort the bars from low to high instead, you can use the <code>fct_reorder()</code> function, which turns a column (here, <code>sample_id</code>) into a factor whose levels (categories) are ordered by the values of another column (here, <code>lib_size_M</code>). (Factors are explained in more detail <a href="#box-plots">below</a>.) You do this with <code>mutate()</code> before plotting:</p>
+<p>The samples are shown in alphabetical order. To sort the bars from low to high instead, you can use the <code>fct_reorder()</code> function, which turns a column (here, <code>sample_id</code>) into a factor whose levels (categories) are ordered by the values of another column (here, <code>lib_size_M</code>). (You’ll learn more about factors <a href="#side-note-custom-order-with-factors">below</a>.) You do this with <code>mutate()</code> before plotting:</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>sample_stats <span class="sc">|&gt;</span></span>
 <span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">sample_id =</span> <span class="fu">fct_reorder</span>(sample_id, lib_size_M)) <span class="sc">|&gt;</span></span>
@@ -1205,6 +1216,7 @@ sample_stats |>
 </div>
 </div>
 </div>
+<p>In a box plot, the thick line is the median, the box spans the middle 50% of the values, and the whiskers extend to the most extreme values that are not outliers. Outliers are drawn as separate points, like the two dots above.</p>
 <p>The <em>relictum</em> samples have slightly larger libraries, and library sizes vary a lot among the control samples.</p>
 <p>But note that each box contains samples from both time points. To create <strong>separate boxes for each time point</strong>, we can map <code>time</code> to an aesthetic as before. We’ll use the <code>fill</code> aesthetic to color the boxes by time point — for “filled” shapes like boxes, <code>color</code> only changes the <em>outline</em>, while <code>fill</code> changes the <em>inside</em>:</p>
 <div class="cell">
@@ -1223,7 +1235,7 @@ sample_stats |>
 <section id="side-note-custom-order-with-factors" class="level3" data-number="6.3">
 <h3 data-number="6.3" class="anchored" data-anchor-id="side-note-custom-order-with-factors"><span class="header-section-number">6.3</span> Side note: custom order with factors</h3>
 <p>Above, the later time point (10 dpi) came first, because <code>time</code> is a character column whose values are <strong>sorted alphabetically</strong>.</p>
-<p>To fix this, you can turn the column into a <strong>factor</strong>, R’s way of storing categorical data that allows to set of <strong>custom order</strong> of categories. This order is respected in plots, sorting, and statistical analyses (to learn more about factors, see <a href="../bonus/r.html#factors">this section</a> of the R bonus page).</p>
+<p>To fix this, you can turn the column into a <strong>factor</strong>, R’s way of storing categorical data that lets you set a <strong>custom order</strong> of categories. This order is respected in plots, sorting, and statistical analyses (to learn more about factors, see <a href="../bonus/r.html#factors">this section</a> of the R bonus page).</p>
 <p>We’ll turn <code>time</code> into a factor with the earlier time point (24 hpi) first, by modifying the column with <code>mutate()</code><a href="#fn2" class="footnote-ref" id="fnref2" role="doc-noteref"><sup>2</sup></a> — the <code>levels</code> argument of <code>factor()</code> defines the order of the categories:</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>sample_stats <span class="ot">&lt;-</span> sample_stats <span class="sc">|&gt;</span></span>
@@ -1283,7 +1295,7 @@ sample_stats |>
 </div>
 </div>
 <p>Note that without <code>outlier.shape = NA</code>, the boxplot’s outliers would be shown twice: by <code>geom_boxplot()</code> <em>and</em> by <code>geom_jitter()</code>.</p>
-<p>With only 3 or 4 samples per box, showing the individual data points is especially useful.</p>
+<p>With only 7 or 8 samples per box, showing the individual data points is especially useful.</p>
 </details></li>
 <li><p>Color these points by time point.</p>
 <details>
@@ -1330,6 +1342,7 @@ sample_stats |>
 <span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">dpi =</span> <span class="dv">300</span> <span class="co"># dots per inch, i.e. resolution</span></span>
 <span id="cb34-7"><a href="#cb34-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
+<p>To check the result, find the file in the Explorer and click on it to open it.</p>
 <div id="plot-size-and-text-size" class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
 <div class="callout-icon-container">
@@ -1344,10 +1357,10 @@ sample_stats |>
 <div class="callout-body-container callout-body">
 <p>Strikingly, the text and points in a ggplot have a <strong>fixed</strong> size that does not depend on (scale with) the size (<code>width</code> and <code>height</code>) of the plot. For example, text is 11 points by default, no matter how large the plot is. As a result:</p>
 <ul>
-<li>When saving plots with a <strong>larger</strong> <code>width</code> and <code>height</code>, its text and points look <strong>smaller</strong> relative to the rest of the plot, and vice versa.</li>
-<li>To make all text larger, use the <code>base_size</code> argument of a theme, e.g.&nbsp;<code>theme_bw(base_size = 14)</code>.</li>
+<li>When saving plots with a <strong>larger</strong> <code>width</code> and <code>height</code>, their text and points look <strong>smaller</strong> relative to the rest of the plot, and vice versa.</li>
 <li><code>dpi</code> only changes the resolution (sharpness) of PNG and JPEG files, not how large the text and points look.</li>
 </ul>
+<p>To make all text larger, use the <code>base_size</code> argument of a theme, e.g.&nbsp;<code>theme_bw(base_size = 14)</code>.</p>
 <p>You’ll see this in action in <a href="../week14/w14a_quarto.html#chunk-options-for-plots">week 14</a>, where plot size in Quarto documents works the same way.</p>
 </div>
 </div>
