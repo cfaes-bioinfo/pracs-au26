@@ -38,7 +38,7 @@ language:
 ### Overview & learning goals
 
 We've been working with the gene counts from an nf-core _rnaseq_ run on the
-@garrigós2025 dataset for a few weeks now.
+@garrigós2025 dataset for the past two weeks.
 However, we have only explored them in a basic way,
 and haven't done any statistical analyses yet.
 Today, we will use the DESeq2 package to:
@@ -59,7 +59,7 @@ Today, we will use the DESeq2 package to:
    cp /fs/ess/PAS3493/share/week15/w15a_template.qmd week15/week15a.qmd
    ```
 
-3. [Open the `week15` folder in Positron](/week12/w12b_r-basics.qmd#working-directory-and-opening-a-folder),
+3. [Open the `week15` folder in Positron](/week12/w12b_r-basics.qmd#opening-a-folder),
    and then open `week15a.qmd`.
    Its headings match this page's sections,
    and it already has most of today's code,
@@ -165,7 +165,7 @@ dds_file <- "results/DE/dds.rds"
 ::: {.callout-note appearance="simple"}
 We don't need `here()` for these paths,
 because this document is directly inside the folder you opened in Positron.
-In [Exercise 7](/week15/w15_exercises.qmd#exercise-7-rendering-from-a-subfolder),
+In [Exercise 7 of this week's exercises](/week15/w15_exercises.qmd#exercise-7-rendering-from-a-subfolder),
 you'll move a document into a subfolder and see when you do need it.
 :::
 
@@ -226,7 +226,10 @@ But it doesn't say how they dealt with the time points.
 
 The paper's Table 1, which reports DEGs separately for each time point,
 suggests they did **pairwise comparisons** between each combination of **time**
-and **treatment**. We'll do that as well, for a total of 6 comparisons:
+and **treatment**.
+We'll do that as well for the two time points in our dataset
+(which doesn't include the paper's 21 dpi samples),
+for a total of 6 comparisons:
 
 ::: {.columns}
 ::: {.column width="20%"}
@@ -355,7 +358,10 @@ head(meta_raw)
 To prepare this for loading into a DESeq2 object,
 we'll make sure it is sorted by sample ID,
 and put the sample IDs in "row names".
-We'll also create the combined time and treatment variable,
+We'll also turn `time` and `treatment` into factors,
+so that 24 hpi and the controls come first in plots
+([like in week 13](/week13/w13b_data-viz.qmd#side-note-custom-order-with-factors)),
+and create the combined time and treatment variable,
 which we'll call `group`:
 
 ```{r}
@@ -546,7 +552,7 @@ using ntop=500 top features by variance
 This plot isn't as clear as it could be,
 but it gives us a first impression of the overall patterns in the data.
 In the exercise below, you'll interpret this PCA plot.
-(And in [this week's exercise page](./w15_exercises.qmd),
+(And in [Exercise 2 of this week's exercises](./w15_exercises.qmd#exercise-2-a-customized-pca-plot),
 you'll make an improved plot with ggplot2.)
 
 <hr style="height:1pt; visibility:hidden;" />
@@ -558,6 +564,7 @@ you'll make an improved plot with ggplot2.)
   try to answer the three questions asked at the beginning of this PCA section.
 - How does this plot compare to the paper's PCA plot (Figure 1),
   in terms of the conclusions you just drew?
+  (The paper's plot also includes samples from a third time point, 21 dpi.)
 
 <details><summary> {{< fa info-circle >}} Click to see the paper's Figure 1 </summary>
 
@@ -663,7 +670,14 @@ pvals <- c(0.001, NA, 0.2, 0.04)
 pvals
 ```
 
-Many functions that operate on vectors will return `NA` if **any** element is `NA`,
+First, let's check which of these p-values are below 0.05:
+
+```{r}
+pvals < 0.05
+```
+
+R can't know whether a missing value is below 0.05, so that comparison gives `NA`.
+And many functions that operate on vectors will return `NA` if **any** element is `NA`,
 so you can't directly count the number of p-values below 0.05:
 
 ```{r}
@@ -893,6 +907,20 @@ res_df |>
   theme(panel.grid.minor = element_blank())
 ```
 
+<details class="details-quiz">
+<summary>Where in this plot would you find genes that are significantly and strongly downregulated in `relictum_24hpi` compared to `control_24hpi`?</summary>
+
+_The answer will be added after class._
+
+<!----
+In the top left:
+a strongly negative log~2~-fold change puts them on the left,
+and a low adjusted p-value puts them near the top.
+---->
+</details>
+
+<hr style="height:1pt; visibility:hidden;" />
+
 ::: callout-warning
 #### Outliers!
 The volcano plot above shows a gene with a very high log~2~-fold change (\> 20).
@@ -904,11 +932,9 @@ you'll see why it's important to plot the expression levels of individual genes.
 
 You'll often want to save the results of your DE analysis for further exploration
 and visualization.
-
-Here, we'll create an output directory and save the results.
-
-After creating the output dir, we'll save the results table with `write_tsv()`.
-Like for the volcano plot, we'll first move the gene IDs from the row names
+Here, we'll create an output directory,
+and then save the results table to it with `write_tsv()`.
+Like for the volcano plot, we first move the gene IDs from the row names
 into a column, because `write_tsv()` doesn't save row names:
 
 ```{r, eval=FALSE}
@@ -944,8 +970,8 @@ What are some typical next steps in a DE analysis?
 - Extracting, comparing, and synthesizing DE results across **all pairwise comparisons**
   (this would for example allow us to make the upset plot in *Figure 2 of the paper*)
 - **Functional enrichment analysis** with Gene Ontology (GO) terms,
-   as done in the paper,
-   and/or with KEGG pathways and other functional gene grouping systems.
+  as done in the paper,
+  and/or with KEGG pathways and other functional gene grouping systems.
 
 In [this week's exercises](w15_exercises.qmd#exercise-9-going-further-with-claude),
 you'll use Claude to run all pairwise comparisons and summarize them in one plot.

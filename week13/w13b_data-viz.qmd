@@ -84,7 +84,7 @@ meta <- read_tsv("../garrigos/meta/metadata.tsv")
 ```
 
 ::: {.callout-note collapse="true"}
-#### Why is the `counts` command split across multiple lines? And adding a vertical ruler to the editor _(Click to expand)_
+#### Why is the `read_tsv()` command split across lines? (And how to add a ruler to the editor) _(Click to expand)_
 
 Code is easier to read when lines are not too long,
 so coding style guides recommend a maximum line length.
@@ -100,7 +100,7 @@ you can add a vertical **ruler** to the editor.
 Open the Positron settings ({{< fa gear >}} > Settings) and search for "ruler":
 you should see the option "Editor: Rulers".
 
-![The Positron Settings UI, showing the "Editor: Rulers" setting.](/img/ruler-setting.png){fig-align="center" width="80%" fig-alt="Screenshot of the Positron Settings UI, showing the editor.rulers setting"}
+![](/img/ruler-setting.png){fig-align="center" width="80%" fig-alt="Screenshot of the Positron Settings UI, showing the Editor: Rulers setting"}
 
 This option can't be changed in the UI,
 but you can click the **Edit in settings.json** link to open the JSON file
@@ -163,7 +163,8 @@ sample_stats
 ```
 
 Why did we use `c(sample_id, treatment, time)` for `.by` instead of just `sample_id`?
-This was simply done to keep the `treatment` and `time` columns in the output.
+This was simply done to keep the `treatment` and `time` columns in the output,
+because `summarize()` only keeps the `.by` columns and the new summary columns.
 (Because each sample only has a single treatment and time point,
 adding these columns to `.by` does not make a difference to the summary values.)
 
@@ -231,9 +232,6 @@ sample_stats |>
 
 Finally, we have a plot!
 
-Note that we used `+` rather than the pipe `|>` to add the geom:
-**adding layers to a ggplot is done with** `+`.
-
 <details class="details-quiz"><summary>What does this plot tell you about the relationship between these variables? How do you interpret that?</summary>
 
 _The answer will be added after the lecture._
@@ -241,6 +239,20 @@ _The answer will be added after the lecture._
 Samples with more reads have more detected genes:
 the more reads you sequence,
 the more likely it is that lowly expressed genes get at least one read.
+----->
+</details>
+
+Note that we used `+` rather than the pipe `|>` to add the geom:
+**adding layers to a ggplot is done with** `+`.
+
+<details class="details-quiz"><summary>What do you think would happen if you put the `+` at the start of the `geom_point()` line instead?</summary>
+
+_The answer will be added after the lecture._
+<!----
+R treats the first line as a complete command and shows the empty plot with axes.
+Then, it runs `+ geom_point()` as a separate command,
+which gives the error "Cannot use `+` with a single argument" ---
+so always put the `+` at the end of a line.
 ----->
 </details>
 
@@ -345,7 +357,7 @@ for other aesthetics that you can map variables to.
 Sometimes you want to give all points the same color or size.
 To **map** a variable to an aesthetic, put it inside `aes()`;
 to **set** an aesthetic to a fixed value, put it outside `aes()`,
-like with `geom_point(color = "red")` in the previous exercise.
+like with `geom_point(color = "red")` in Exercise 1.
 
 Below, `color` is _mapped_ to the `treatment` variable inside `aes()`,
 so it differs between points and gets a legend.
@@ -502,9 +514,10 @@ sample_stats |>
   theme_bw()
 ```
 
-- The layers are added with `+`, not with the pipe `|>`
-  (ggplot2's error message even suggests this fix).
 - `red` needs quotes: without them, R looks for an object called `red`.
+  This is the first error R reports.
+- The layers are added with `+`, not with the pipe `|>`
+  (once `red` is fixed, ggplot2's error message even suggests this fix).
 - The `+` after `labs()` is missing.
   This mistake doesn't cause an error:
   R makes the plot without the theme,
@@ -523,14 +536,14 @@ So far, we've only made scatter plots (with `geom_point()`),
 but there are many other geoms to create different plot types.
 Here, we'll explore two additional ones, **bar graphs** and **box plots**.
 
-[This week's exercises](./w13_exercises.qmd) will also cover violin plots,
-while the [bonus page on plotting in R](/bonus/r-plotting.qmd)
-also covers *histograms* and a different way to make bar graphs.
+[This week's exercises](./w13_exercises.qmd) also cover violin plots,
+and the [bonus page on plotting in R](/bonus/r-plotting.qmd)
+covers *histograms* and a different way to make bar graphs.
 For even more examples, see the
 [ggplot2 cheat sheet {{< fa external-link >}}](https://rstudio.github.io/cheatsheets/data-visualization.pdf){target="_blank"}.
 
 ::: {.callout-tip appearance="simple"}
-Once you know the basic syntax of *ggplot*,
+Once you know the basic syntax of _ggplot2_,
 it is relatively easy to make many different types of plots because of the package's
 consistent grammar.
 :::
@@ -554,7 +567,7 @@ To sort the bars from low to high instead,
 you can use the `fct_reorder()` function,
 which turns a column (here, `sample_id`) into a factor
 whose levels (categories) are ordered by the values of another column (here, `lib_size_M`).
-(Factors are explained in more detail [below](#box-plots).)
+(You'll learn more about factors [below](#side-note-custom-order-with-factors).)
 You do this with `mutate()` before plotting:
 
 ```{r}
@@ -580,6 +593,12 @@ sample_stats |>
   geom_boxplot()
 ```
 
+In a box plot, the thick line is the median,
+the box spans the middle 50% of the values,
+and the whiskers extend to the most extreme values that are not outliers.
+Outliers are drawn as separate points,
+like the two dots above.
+
 The _relictum_ samples have slightly larger libraries,
 and library sizes vary a lot among the control samples.
 
@@ -602,7 +621,7 @@ Above, the later time point (10 dpi) came first,
 because `time` is a character column whose values are **sorted alphabetically**.
 
 To fix this, you can turn the column into a **factor**,
-R's way of storing categorical data that allows to set of **custom order** of
+R's way of storing categorical data that lets you set a **custom order** of
 categories.
 This order is respected in plots, sorting, and statistical analyses
 (to learn more about factors,
@@ -661,7 +680,7 @@ sample_stats |>
    Note that without `outlier.shape = NA`, the boxplot's outliers would be shown twice:
    by `geom_boxplot()` _and_ by `geom_jitter()`.
 
-   With only 3 or 4 samples per box, showing the individual data points is especially useful.
+   With only 7 or 8 samples per box, showing the individual data points is especially useful.
 
    </details>
 
@@ -712,6 +731,8 @@ ggsave(
 )
 ```
 
+To check the result, find the file in the Explorer and click on it to open it.
+
 ::: {.callout-note #plot-size-and-text-size collapse="true"}
 #### How `width`, `height`, and `dpi` affect your plot _(Click to expand)_
 
@@ -721,12 +742,13 @@ For example, text is 11 points by default, no matter how large the plot is.
 As a result:
 
 - When saving plots with a **larger** `width` and `height`,
-  its text and points look **smaller** relative to the rest of the plot,
+  their text and points look **smaller** relative to the rest of the plot,
   and vice versa.
-- To make all text larger, use the `base_size` argument of a theme,
-  e.g. `theme_bw(base_size = 14)`.
 - `dpi` only changes the resolution (sharpness) of PNG and JPEG files,
   not how large the text and points look.
+
+To make all text larger, use the `base_size` argument of a theme,
+e.g. `theme_bw(base_size = 14)`.
 
 You'll see this in action in
 [week 14](/week14/w14a_quarto.qmd#chunk-options-for-plots),

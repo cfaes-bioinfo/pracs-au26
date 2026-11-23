@@ -34,7 +34,8 @@ bibliography: ../references.bib
 
 This page contains additional Quarto material that builds on
 the [w14a lecture](../week14/w14a_quarto.qmd).
-You'll learn about chunk labels and figure captions, about two optional Positron features for Quarto documents,
+You'll learn about chunk labels and figure captions,
+about two optional Positron features for Quarto documents,
 how to cite papers and software,
 and how to avoid re-running slow code every time you render a document.
 Finally, you'll see a few examples of using Claude
@@ -62,6 +63,8 @@ execute:
   warning: false
 ---
 
+## Setup
+
 ```{{r}}
 #| message: false
 # Load packages
@@ -78,6 +81,8 @@ plot_file <- "results/scatterplot.png"
 counts <- read_tsv(counts_file)
 ```
 
+## Gene counts
+
 The gene count table contains `r nrow(counts)` genes.
 In sample S63, `r nrow(filter(counts, S63 == 0))` genes have a count of zero.
 
@@ -90,6 +95,8 @@ counts |>
   geom_point()
 ```
 
+## Session info
+
 ```{{r}}
 sessionInfo()
 ```
@@ -99,14 +106,17 @@ sessionInfo()
 
 ## Chunk labels
 
-When a document fails to render,
-Quarto's messages refer to the chunk that caused the problem
-by a name like `unnamed-chunk-3`,
-which doesn't tell you which chunk that is
-unless you count the chunks in your document.
+When you render, Quarto refers to each chunk by a name,
+like `[unnamed-chunk-1]` in the
+[`quarto render` output](../week14/w14a_quarto.qmd#rendering-from-the-terminal) in the lecture.
+These automatic names aren't very informative,
+for example when you want to see which chunk is taking so long to run,
+or which chunk an error message is about.
+They are also used in the names of the figure files that Quarto creates,
+like `unnamed-chunk-2-1.png`.
 To get more informative names,
 you can give a chunk a **label** with `#| label: <label-name>`,
-which is then shown in these messages instead.
+which is then used instead.
 Labels must be unique within a document and cannot contain spaces.
 
 For example, label the chunk at the top of your document `setup`:
@@ -131,6 +141,9 @@ Try this with the scatter plot chunk in your document:
 ```{{r}}
 #| label: fig-counts
 #| fig-cap: "Gene counts in samples S63 and S64"
+#| fig-width: 5
+#| fig-height: 4
+#| out-width: "70%"
 counts |>
   ggplot(aes(x = S63, y = S64)) +
   geom_point()
@@ -157,7 +170,7 @@ which becomes a clickable link to the figure.
 Positron can optionally show the output of each chunk right below it in the editor,
 as RStudio does by default.
 To turn this on, open the Settings, type "inline output enabled",
-and enable `Quarto > Inline Output: Enabled` setting that should appear:
+and enable the `Quarto > Inline Output: Enabled` setting that should appear:
 
 ![](/img/positron-setting-quarto-inline-enabled2.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the Positron settings."}
 
@@ -197,7 +210,7 @@ In the visual editor, you can format text and add elements like tables and image
 with toolbar buttons, and see roughly how your document will look as you write,
 much like in Word.
 
-To switch from source to visual mode,  click the "Text Editor" dropdown button
+To switch from source to visual mode, click the "Text Editor" dropdown button
 in the top-right of the editor, and select
 "Quarto Visual Editor - Quarto" (top screenshot on the right).
 
@@ -268,8 +281,8 @@ You rarely have to type these entries yourself:
 - In Positron's visual editor, you can use "**Insert**" > "**Citation**"
   to look up a reference by its DOI, or search for it,
   and Quarto will add its entry to your bibliography file.
-- You can ask Claude to find the BibTeX entry for a paper or software package,
-  and paste it into your `.bib` file (see [below](#adding-references)).
+- You can [ask Claude](#adding-references) to get the BibTeX entries for papers
+  from their DOIs, and add them to your `.bib` file.
 
 To follow along, create a new file `references.bib` in your `week14` folder,
 and paste the entry above into it.
@@ -316,12 +329,12 @@ Then, render the document, and in the rendered document you should see:
 - That the citation has become a clickable link, and that you can hover over
   it to see a preview of the reference:
 
-![](/img/quarto-citation-hover.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the rendered document showing a citation and a reference list."}
+  ![](/img/quarto-citation-hover.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the rendered document showing a citation with a popup preview of the reference."}
 
 - A reference list at the end of the document,
   here with just the reference for the DESeq2 paper:
 
-![](/img/quarto-reference-list.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the rendered document showing a reference list."}
+  ![](/img/quarto-reference-list.png){fig-align="center" width="65%" .no-border fig-alt="Screenshot of the rendered document showing a reference list."}
 
 ::: {.callout-note collapse="true"}
 #### Putting the reference list elsewhere _(Click to expand)_
@@ -391,8 +404,8 @@ execute:
 
 ::: {.callout-tip}
 #### Where do the cached results go?
-The saved results go in a subfolder in the same folder as your document,
-and has the same name as your document plus `_cache`.
+The saved results go in a subfolder of your document's folder,
+named after your document plus `_cache` (e.g. `week14a_cache`).
 Don't commit such folders to Git --- instead, add a pattern like `*_cache/`
 [to your `.gitignore` file](../week05/w5b_git.qmd#ignoring-files-and-directories).
 :::
@@ -421,7 +434,8 @@ Quarto can render a document as a slide deck,
 with `format: revealjs` in the YAML header.
 Each `##` header then starts a new slide,
 and code chunks work just like in other Quarto documents.
-For example, to turn your [week 15 report](../week15/w15_exercises.qmd) into slides:
+For example, once you've made your report in the
+[week 15 exercises](../week15/w15_exercises.qmd), you could turn it into slides:
 
 > ***Create a Quarto revealjs slide deck slides.qmd from reports/w15_exercises.qmd***
 > ***for a 10-minute lab meeting presentation.***
@@ -440,13 +454,14 @@ Some things to check after that's done:
 Claude can add citations and a bibliography file to your document,
 but don't let it write the BibTeX entries from memory,
 because it may get details like the DOI or page numbers wrong.
-Instead, ask it to get the entries from their DOIs,
+Instead, give it the DOIs, and ask it to get the entries from those,
 which it can do with a shell command,
 or with `citation()` for R packages:
 
 > ***Add a references.bib file and cite DESeq2 and the Garrigós et al. (2025) paper in the***
 > ***introduction of reports/w15_exercises.qmd. Get the BibTeX entry for the paper***
-> ***from its DOI, and for DESeq2 from citation("DESeq2"), rather than writing them yourself.***
+> ***from its DOI, 10.1111/mec.17240, and for DESeq2 from citation("DESeq2"),***
+> ***rather than writing them yourself.***
 
 Then, check that each entry in `references.bib` is for the reference you meant,
 for example by clicking its DOI link.
@@ -479,11 +494,12 @@ and host it for free on GitHub Pages:
 
 > ***Create a Quarto website for my lab in a new folder lab-website,***
 > ***with pages for Home, People, Research, and Publications, and a navigation bar.***
-> ***Render it, and explain how to preview it and how to publish it on GitHub Pages.***
+> ***Render it, and explain how to publish it on GitHub Pages.***
 
 To see your website while you work on it,
-run `quarto preview` in the terminal, inside the website's folder.
-This renders the website, shows it in a browser,
+click the **Preview** button in any of its pages,
+or run `quarto preview` in the terminal, inside the website's folder.
+Either way, Quarto renders the website, shows it with its navigation bar,
 and updates it whenever you save a change to one of its pages.
 
 <hr style="height:1pt; visibility:hidden;" />

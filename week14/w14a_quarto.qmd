@@ -34,11 +34,12 @@ editor:
 
 ### Overview
 
-We've been using Quarto documents since the start of the R part of the course,
+We've been using Quarto documents since the start of the R part of the course.
 In this session, we'll take a closer look at their components
 (the YAML header, code chunks, and Markdown text),
 and at what happens when you render a document.
-You'll also learn how to record the R and package versions you used.
+You'll also learn how to structure your documents,
+and how to record the R and package versions you used.
 
 ### Learning goals
 
@@ -48,14 +49,16 @@ In this session, you will learn:
 - More about **YAML** syntax and useful options in the YAML header
 - How to use **chunk options**, including for figures, and how to set them for a whole document
 - How to include R output in your Markdown text
+- How to structure a Quarto document,
+  and how to write file paths that also work when rendering
 - How to record the versions of R and R packages that you used
 - How to render a document to Markdown that displays well on GitHub
 
 ### Setting up
 
 - Create a new folder `week14` in your personal dir,
-  and [open it in Positron](/week12/w12b_r-basics.qmd#working-directory-and-opening-a-folder).
-- [Create a new Quarto document](/week12/w12b_r-basics.html#creating-a-quarto-document)
+  and [open it in Positron](/week12/w12b_r-basics.qmd#opening-a-folder).
+- [Create a new Quarto document](/week12/w12b_r-basics.qmd#creating-a-quarto-document)
   `week14/week14a.qmd`, and modify the YAML header to include a title,
   your name as the author, and today's date --- for example:
 
@@ -170,7 +173,7 @@ execute:
 <hr style="height:1pt; visibility:hidden;" />
 
 - Keys can be **nested** by indenting them with two spaces.
-  One the right, `html` is nested under `format`,
+  On the right, `html` is nested under `format`,
   and we use the following options nested under `html`:
 
   - `toc: true` adds a **table of contents**.
@@ -181,7 +184,7 @@ execute:
 
   - `embed-resources: true` makes Quarto put everything into a single HTML file,
     so you can share it as a standalone file.^[
-      When you don't embed resources, Quarto creates a separate folder with the figures.].
+      When you don't embed resources, Quarto creates a separate folder with the figures and other files.]
 
 :::
 :::
@@ -191,10 +194,10 @@ execute:
   here, we set `warning: false` to hide any warnings that the document's
   code might produce in the output.
 
-Click the **Preview** button to see the result of these settings
-to render the document, and take a look at the resulting HTML file in the Viewer pane:
+Click the **Preview** button to render the document,
+and take a look at the result of these settings in the Viewer pane:
 
-![](/img/w14a_render1.png){fig-align="center" width="80%" fig-alt="Screenshot of the rendered week14a.qmd document in the Viewer pane, showing the title, subtitle, author, date, and a table of contents on the left."}
+![](/img/w14a_render1.png){fig-align="center" width="80%" fig-alt="Screenshot of the rendered week14a.qmd document in the Viewer pane, showing the title, subtitle, author, and date."}
 
 <hr style="height:1pt; visibility:hidden;" />
 
@@ -263,12 +266,11 @@ You'll try this out in the [week 15 exercises](/week15/w15_exercises.qmd#exercis
 ::: exercise
 #### {{< fa user-edit >}} Self-study exercise 1: YAML header
 
-1. Change the YAML header of your `week14a.qmd` to include a title, a subtitle,
-   your name as the author, today's date,
-   a table of contents, and a theme of your choice.
-   Render the document.
+1. Add a table of contents and a theme of your choice to your YAML header,
+   and render the document.
    Some popular themes are `flatly`, `lux`, and `litera`,
    and `darkly` for a dark background.
+   Does the table of contents show what you expected?
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -287,6 +289,11 @@ You'll try this out in the [week 15 exercises](/week15/w15_exercises.qmd#exercis
    ---
    ```
 
+   No table of contents appears,
+   because it lists the document's headers, and your document doesn't have any yet.
+   Add a header `## Setup` above your first chunk and `## Gene counts` below it,
+   and render again: both headers now show up in the table of contents.
+
    </details>
 
 2. Predict what will happen in each of the following cases,
@@ -298,10 +305,10 @@ You'll try this out in the [week 15 exercises](/week15/w15_exercises.qmd#exercis
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    In all three cases, the document won't render,
-   and Quarto shows an error message about the YAML header,
-   with the line number near the problem.
-   In the last case, `toc` is no longer an option of the `html` format:
-   Quarto now reads it as an option of `format`, which isn't valid.
+   and Quarto shows an error message about the YAML header, with a line number.
+   Note that this line number can point to the line _after_ the actual mistake:
+   in the first and last cases, the error points to the `theme` line,
+   because that's where the YAML stops making sense.
 
    </details>
 :::
@@ -375,8 +382,8 @@ because there are two different sizes involved:
 
 In other words, `out-width` controls the size in an intuitive way,
 like making a figure bigger in a Word or PowerPoint document.
-On the other hand, the fact that point size is relative to the plot size is likely
-not what you'd expect.
+On the other hand, the effect of `fig-width` and `fig-height` on the size of text and points
+is likely not what you'd expect.
 
 [^out-height]: There is also an `out-height` option,
   but you usually only need `out-width`:
@@ -490,21 +497,26 @@ and the extra width of the "canvas" is left as empty space on the sides.
    ````{.markdown .file filename="week14a.qmd (excerpt)"}
    ```{{r}}
    #| message: false
+   # Load packages
    library(tidyverse)
-   counts <- read_tsv(
-     "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
-   )
+
+   # [...rest of the chunk...]
    ```
    ````
 
    </details>
 
-2. How would you hide the messages of all chunks in a document, except those of one?
+2. Say your YAML header sets `echo: false` under `execute:`,
+   and one chunk has the chunk option `#| eval: false`.
+   What will the rendered document show for that chunk?
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-   Set `message: false` under `execute:` in the YAML header,
-   and add `#| message: true` to the one chunk whose messages you want to show.
+   Nothing at all:
+   the code is not shown, because of the `echo: false` default from the YAML header,
+   and there is no output, because the code is not run.
+   A chunk option only overrides the default for that same option,
+   so all other defaults still apply.
 
    </details>
 
@@ -570,7 +582,25 @@ and keeping those numbers up to date when your data or code changes.
 
    </details>
 
-2. What will the rendered document show if you leave out the `r` and the space,
+2. Extend your sentence so that it also reports the _percentage_
+   of genes with a count of zero in sample `S63`.
+   Does the number look the way you'd want it to in a report?
+   If not, how could you fix this?
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   The percentage is shown with many decimals, like 16.8125166.
+   You can round it with the `round()` function, for example to one decimal:
+
+   ```{.markdown .file filename="week14a.qmd (excerpt)"}
+   In sample S63, `r "\x60r nrow(filter(counts, S63 == 0))\x60"` genes
+   (`r "\x60r round(nrow(filter(counts, S63 == 0)) / nrow(counts) * 100, 1)\x60"`%)
+   have a count of zero.
+   ```
+
+   </details>
+
+3. What will the rendered document show if you leave out the `r` and the space,
    i.e. `` `nrow(counts)` ``? Predict, then render to check.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
@@ -625,7 +655,7 @@ rather than loading it where you first use it.
 ::: {.callout-tip}
 #### What about package installation code?
 Package *installation* is better done in the console than in a chunk.
-Otherwise, they will be installed again every time you render the document.
+Otherwise, the packages will be installed again every time you render the document.
 If you want to include installation instructions for others,
 put them in a chunk with `eval: false` so that the code is shown but not run.
 :::
@@ -731,7 +761,8 @@ Then, the code breaks as soon as the project is moved or someone else runs it.
 
 For reproducibility, it's good practice to record which versions of R and R packages you used.
 
-An easy way to do so is to end each Quarto document with a chunk that runs `sessionInfo()`.
+An easy way to do so is to end each Quarto document with a chunk that runs `sessionInfo()`,
+so that it includes every package that was used anywhere in the document.
 Its output lists your R version, your operating system,
 and the versions of all loaded packages.
 For example:
@@ -747,26 +778,24 @@ R version 4.6.1 (2026-06-24)
 Platform: x86_64-pc-linux-gnu
 Running under: Red Hat Enterprise Linux 9.6 (Plow)
 
-Matrix products: default
-BLAS/LAPACK: /apps/spack/0.21/pitzer/linux-rhel9-skylake/intel-oneapi-mkl/gcc/11.4.1/2023.2.0-ldekt35/mkl/2023.2.0/lib/intel64/libmkl_gf_lp64.so.2;  LAPACK version 3.10.1
-
-locale:
- [1] LC_CTYPE=en_US.UTF-8       LC_NUMERIC=C
- [3] LC_TIME=en_US.UTF-8        LC_COLLATE=en_US.UTF-8
- [5] LC_MONETARY=en_US.UTF-8    LC_MESSAGES=en_US.UTF-8
- [7] LC_PAPER=en_US.UTF-8       LC_NAME=C
- [9] LC_ADDRESS=C               LC_TELEPHONE=C
-[11] LC_MEASUREMENT=en_US.UTF-8 LC_IDENTIFICATION=C
-
-time zone: America/New_York
-tzcode source: internal
+# ...[output truncated]...
 
 attached base packages:
 [1] stats     graphics  grDevices utils     datasets  methods   base
 
+other attached packages:
+ [1] lubridate_1.9.5 forcats_1.0.1   stringr_1.6.0   dplyr_1.2.1
+ [5] purrr_1.2.2     readr_2.2.0     tidyr_1.3.2     tibble_3.3.1
+ [9] ggplot2_4.0.3   tidyverse_2.0.0
+
 loaded via a namespace (and not attached):
-[1] compiler_4.6.1 cli_3.6.6      tools_4.6.1    rlang_1.3.0
+ [1] vctrs_0.7.3        cli_3.6.6          rlang_1.3.0        stringi_1.8.9
+# ...[output truncated]...
 ```
+
+The most important parts are the R version at the top,
+and the versions of the packages you loaded with `library()`,
+listed under `other attached packages`.
 
 <hr style="height:1pt; visibility:hidden;" />
 
@@ -784,11 +813,13 @@ date: 2026-11-23
 format:
   html:
     toc: true
-    theme: darkly
+    theme: cosmo
     embed-resources: true
 execute:
   warning: false
 ---
+
+## Setup
 
 ```{{r}}
 #| message: false
@@ -806,6 +837,8 @@ plot_file <- "results/scatterplot.png"
 counts <- read_tsv(counts_file)
 ```
 
+## Gene counts
+
 The gene count table contains `r nrow(counts)` genes.
 In sample S63, `r nrow(filter(counts, S63 == 0))` genes have a count of zero.
 
@@ -817,6 +850,8 @@ counts |>
   ggplot(aes(x = S63, y = S64)) +
   geom_point()
 ```
+
+## Session info
 
 ```{{r}}
 sessionInfo()
