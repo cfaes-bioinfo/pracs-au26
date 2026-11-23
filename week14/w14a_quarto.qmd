@@ -218,7 +218,12 @@ format:
 
 With two formats, the `Preview` button only renders the first one.
 To render both formats, run `quarto render`.
-You'll try this out in the [week 15 exercises](/week15/w15_exercises.qmd#exercise-8-output-for-github).
+You'll try this out in the week 15 exercises.
+
+<!----- TODO ADD LINK ONCE PUBLISHED
+[week 15 exercises](/week15/w15_exercises.qmd#exercise-8-output-for-github).
+----->
+
 :::
 
 ::: {.callout-note collapse="true"}
@@ -744,8 +749,55 @@ In this case, you'll need `here()` to make the file path also work when renderin
 
 <hr style="height:1pt; visibility:hidden;" />
 
-You'll try this out in the
-[week 15 exercises](/week15/w15_exercises.qmd#exercise-7-rendering-from-a-subfolder).
+Let's use _here_ in your `week14a.qmd`.
+Strictly speaking, it isn't needed there,
+because that document is directly inside the folder you opened,
+but it's good practice to always use it.
+
+First, install the package in the Console:
+
+```r
+install.packages("here")
+```
+
+Then, update the top of your document:
+
+- Add a chunk with installation instructions for others,
+  using `eval: false` so the code isn't run when rendering.
+- Load the package with `library(here)`.
+- Wrap the relative output paths in `here()`.
+  The input path is already absolute, so it doesn't need `here()`.
+
+````{.markdown .file filename="week14a.qmd (excerpt)"}
+```{{r}}
+#| eval: false
+# Install packages (run once in the Console)
+install.packages(c("tidyverse", "here"))
+```
+
+```{{r}}
+#| message: false
+# Load packages
+library(tidyverse)
+library(here)
+
+# Define the input file paths
+counts_file <- "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
+
+# Define the output file paths
+outdir <- here("results")
+plot_file <- here("results/scatterplot.png")
+
+# Read the input files
+counts <- read_tsv(counts_file)
+```
+````
+
+You'll try this out with a document in a subfolder in the week 15 exercises.
+
+<!----- TODO ADD LINK ONCE PUBLISHED
+[week 15 exercises](/week15/w15_exercises.qmd#exercise-8-output-for-github).
+----->
 
 ::: {.callout-warning collapse="true"}
 #### Why not use `setwd()`? _(Click to expand)_
@@ -822,16 +874,23 @@ execute:
 ## Setup
 
 ```{{r}}
+#| eval: false
+# Install packages (run once in the Console)
+install.packages(c("tidyverse", "here"))
+```
+
+```{{r}}
 #| message: false
 # Load packages
 library(tidyverse)
+library(here)
 
 # Define the input file paths
 counts_file <- "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
 
 # Define the output file paths
-outdir <- "results"
-plot_file <- "results/scatterplot.png"
+outdir <- here("results")
+plot_file <- here("results/scatterplot.png")
 
 # Read the input files
 counts <- read_tsv(counts_file)
@@ -839,12 +898,21 @@ counts <- read_tsv(counts_file)
 
 ## Gene counts
 
-The gene count table contains `r nrow(counts)` genes.
-In sample S63, `r nrow(filter(counts, S63 == 0))` genes have a count of zero.
+The gene count table contains `r "\x60r nrow(counts)\x60"` genes.
+In sample S63, `r "\x60r nrow(filter(counts, S63 == 0))\x60"` genes have a count of zero.
 
 ```{{r}}
 #| fig-width: 5
 #| fig-height: 4
+#| out-width: "70%"
+counts |>
+  ggplot(aes(x = S63, y = S64)) +
+  geom_point()
+```
+
+```{{r}}
+#| fig-width: 10
+#| fig-height: 8
 #| out-width: "70%"
 counts |>
   ggplot(aes(x = S63, y = S64)) +
