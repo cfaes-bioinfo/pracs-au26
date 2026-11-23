@@ -184,7 +184,10 @@ div.csl-indent {
     <a class="dropdown-item" href="../week13/w13_overview.html">
  <span class="dropdown-text">Week 13: Data wrangling &amp; visualization in R</span></a>
   </li>  
-        <li class="dropdown-header">Week 14: Quarto and reproducible R workflows</li>
+        <li>
+    <a class="dropdown-item" href="../week14/w14_overview.html">
+ <span class="dropdown-text">Week 14: Quarto and reproducible R workflows</span></a>
+  </li>  
         <li class="dropdown-header">Week 15: R for omics data</li>
         <li class="dropdown-header">Week 16: Student presentations</li>
     </ul>
@@ -338,7 +341,10 @@ div.csl-indent {
     <a class="dropdown-item" href="../bonus/r-plotting.html">
  <span class="dropdown-text">Plotting with ggplot2 (week 13)</span></a>
   </li>  
-        <li class="dropdown-header">Quarto (week 14)</li>
+        <li>
+    <a class="dropdown-item" href="../bonus/quarto.html">
+ <span class="dropdown-text">Quarto (week 14)</span></a>
+  </li>  
         <li class="dropdown-header">R environments with renv (week 14)</li>
     </ul>
   </li>
@@ -576,8 +582,14 @@ Turpin, Miles, Julian Michael, Ethan Perez, and Samuel R. Bowman. 2023. <em>Lang
 <div id="ref-wang2024" class="csl-entry" role="listitem">
 Wang, Nian, George W. Sundin, Leonardo De La Fuente, et al. 2024. <span>“Key Challenges in Plant Pathology in the Next Decade.”</span> <em>Phytopathology®</em> 114 (5): 837–42. <a href="https://doi.org/10.1094/PHYTO-04-24-0137-KC">https://doi.org/10.1094/PHYTO-04-24-0137-KC</a>.
 </div>
+<div id="ref-wickham2010" class="csl-entry" role="listitem">
+Wickham, Hadley. 2010. <span>“A Layered Grammar of Graphics.”</span> <em>Journal of Computational and Graphical Statistics</em> 19 (1): 3–28. <a href="https://doi.org/10.1198/jcgs.2009.07098">https://doi.org/10.1198/jcgs.2009.07098</a>.
+</div>
 <div id="ref-wickham2014" class="csl-entry" role="listitem">
 Wickham, Hadley. 2014. <span>“Tidy Data.”</span> <em>Journal of Statistical Software</em> 59 (10): 1–23. <a href="https://doi.org/10.18637/jss.v059.i10">https://doi.org/10.18637/jss.v059.i10</a>.
+</div>
+<div id="ref-wilkinson2005" class="csl-entry" role="listitem">
+Wilkinson, Leland. 2005. <em>The Grammar of Graphics</em>. Second edition. Statistics and Computing. Springer. <a href="https://doi.org/10.1007/0-387-28695-0">https://doi.org/10.1007/0-387-28695-0</a>.
 </div>
 <div id="ref-wilson2017" class="csl-entry" role="listitem">
 Wilson, Greg, Jennifer Bryan, Karen Cranston, Justin Kitzes, Lex Nederbragt, and Tracy K. Teal. 2017. <span>“Good Enough Practices in Scientific Computing.”</span> <em>PLOS Computational Biology</em> 13 (6): e1005510. <a href="https://doi.org/10.1371/journal.pcbi.1005510">https://doi.org/10.1371/journal.pcbi.1005510</a>.
@@ -807,6 +819,53 @@ Ziemann, Mark, Yotam Eren, and Assam El-Osta. 2016. <span>“Gene Name Errors Ar
         pos = best + len;
       }
       if (!found) return;
+      frag.appendChild(document.createTextNode(text.slice(pos)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  });
+
+  // Citations and cross-references in markdown code blocks, e.g.
+  // [@love2014] and @fig-counts. Pandoc's markdown grammar doesn't know
+  // them: it reads [@love2014] as a link reference (brackets as grey italic
+  // comments, the key as an unstyled token) and leaves a bare @fig-counts
+  // as plain text. Like an editor does, color each @key (span.md-cite,
+  // styled in styles.css) and show the brackets around it as plain text.
+  document.querySelectorAll("code.sourceCode.markdown").forEach(function (code) {
+    // Bracketed citations: <span.co>[</span><span.ot>@key</span><span.co>]</span>
+    code.querySelectorAll("span.ot").forEach(function (span) {
+      if (span.textContent.charAt(0) !== "@") return;
+      span.className = "md-cite";
+      [span.previousSibling, span.nextSibling].forEach(function (sib) {
+        if (sib && sib.nodeType === 1 && sib.classList.contains("co") &&
+            /^[\[\]]$/.test(sib.textContent)) {
+          sib.replaceWith(document.createTextNode(sib.textContent));
+        }
+      });
+    });
+    // Bare @keys in plain text (not inside an already-styled token)
+    var re = /(^|[\s\[;-])(@[A-Za-z0-9_][\w:.#$%&+?<>~\/-]*[\w])/g;
+    var walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    var nodes = [];
+    while (walker.nextNode()) {
+      var p = walker.currentNode.parentNode;
+      if (p.tagName === "SPAN" && p.className && !p.id) continue;
+      nodes.push(walker.currentNode);
+    }
+    nodes.forEach(function (node) {
+      var text = node.nodeValue;
+      if (!re.test(text)) return;
+      re.lastIndex = 0;
+      var frag = document.createDocumentFragment();
+      var pos = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        var start = m.index + m[1].length;
+        frag.appendChild(document.createTextNode(text.slice(pos, start)));
+        var span = document.createElement("span");
+        span.className = "md-cite";
+        span.textContent = m[2];
+        frag.appendChild(span);
+        pos = start + m[2].length;
+      }
       frag.appendChild(document.createTextNode(text.slice(pos)));
       node.parentNode.replaceChild(frag, node);
     });
