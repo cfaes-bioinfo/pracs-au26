@@ -43,25 +43,20 @@ number-sections: false
 In Exercises 1--5, you'll continue exploring the RNA-seq results from
 [this week's lecture](w15a_rnaseq.qmd).
 In Exercises 6--8, you'll turn your analysis into a polished Quarto report,
-render it from a subfolder, and render it for GitHub,
 practicing with the Quarto material from [week 14](/week14/w14a_quarto.qmd).
-In Exercise 9, you'll use Claude to extend your analysis to all pairwise comparisons,
-and to review your report.
+In Exercise 9, you'll use Claude to extend your analysis, and to review your report.
 
 ::: callout-tip
 #### Lecture page exercises
-As usual,
-make sure to do any of the exercises on this week's lecture page that we did
-not do in class.
+As usual, make sure to do any of the exercises on this week's lecture page that
+we did not do in class.
 Also, if you struggled with any of the exercises we did do in class,
 go over those again.
 :::
 
 ### Setting up
 
-1. Open Positron and connect to OSC
-   [like in week 12](/week12/w12b_r-basics.qmd#setup-starting-positron-and-connecting-to-osc),
-   and open your `week15` folder.
+1. Open Positron and connect to OSC, then open your `week15` folder.
 
 2. Install the pheatmap package, which you'll use to make heatmaps,
    by running the following in the R console:
@@ -70,8 +65,9 @@ go over those again.
    install.packages("pheatmap")
    ```
 
-3. Create a new Quarto document `week15/w15_exercises.qmd`,
-   with a YAML header with a title, your name, the date, and `embed-resources: true`.
+3. Create a new Quarto document `week15/w15_exercises.qmd`.
+   The YAML header should have an appropriate title, your name, the date,
+   and `embed-resources: true`.
 
 4. These exercises build on the DESeq2 object that you saved
    [in the lecture](w15a_rnaseq.qmd#exporting-the-results).
@@ -79,27 +75,28 @@ go over those again.
    Then, add the following chunk to the top of your exercises document,
    which will load the packages and recreate the objects from the lecture that you'll need:
 
-```{r, eval=FALSE}
-library(DESeq2)
-library(pheatmap)
-library(tidyverse) # Load last (see the lecture)
+   ```{.r .file filename="week15_exercises.qmd"}
+   # Load packages
+   library(DESeq2)
+   library(pheatmap)
+   library(tidyverse)
 
-# Load the DESeq2 object that you saved in the lecture
-dds <- readRDS("results/DE/dds.rds")
+   # Load the DESeq2 object that you saved in the lecture
+   dds <- readRDS("results/DE/dds.rds")
 
-# Recreate some other objects from the lecture
-meta <- as.data.frame(colData(dds))
-dds_vst <- varianceStabilizingTransformation(dds)
-res_rc24 <- results(
-  dds,
-  contrast = c("group", "relictum_24hpi", "control_24hpi")
-)
-res_df <- res_rc24 |>
-  as.data.frame() |>
-  rownames_to_column("gene_id") |>
-  filter(!is.na(padj)) |>
-  mutate(DEG = padj < 0.05)
-```
+   # Recreate some other objects from the lecture
+   meta <- as.data.frame(colData(dds))
+   dds_vst <- varianceStabilizingTransformation(dds)
+   res_rc24 <- results(
+     dds,
+     contrast = c("group", "relictum_24hpi", "control_24hpi")
+   )
+   res_df <- res_rc24 |>
+     as.data.frame() |>
+     rownames_to_column("gene_id") |>
+     filter(!is.na(padj)) |>
+     mutate(DEG = padj < 0.05)
+   ```
 
 ```{r, echo=FALSE, message=FALSE, warning=FALSE}
 library(DESeq2)
@@ -128,7 +125,7 @@ res_df <- res_rc24 |>
 
 In the lecture's volcano plot, one gene stands out with a very high log~2~-fold change.
 
-1. Figure out the identity of this gene by filtering `res_df`.
+1. Figure out the **identity** of this gene by filtering `res_df`.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -148,10 +145,20 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
 
    </details>
 
-2. Label this gene in the volcano plot.
-   To do so, add a `geom_text()` layer to the plot from the lecture,
-   with its own `data` argument: a data frame with only this gene.
-   You'll also need to map the `label` aesthetic to the gene ID column.
+2. **Label this gene in the volcano plot**. You need to use a few new tricks to do so:
+   - Add a `geom_text()` layer to the plot from the lecture that maps
+     the gene ID column to the `label` aesthetic.
+   - `geom_text()` should have **its own** `data` argument (!): a data frame with only this gene.
+
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
+
+   Here's what the geom_text() layer might look like:
+
+   ```{r, eval=FALSE}
+   geom_text(data = outlier, aes(label = gene_id)) +
+   ```
+
+   </details>
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -162,8 +169,7 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      ggplot(aes(x = log2FoldChange, y = -log10(padj), color = DEG)) +
      geom_point() +
      geom_hline(yintercept = -log10(0.05), linetype = "dashed") +
-     # Add the label, in black, and a bit above the point (vjust):
-     geom_text(data = outlier, aes(label = gene_id), color = "black", vjust = -1) +
+     geom_text(data = outlier, aes(label = gene_id)) +
      scale_color_manual(values = c("grey60", "firebrick")) +
      labs(title = "relictum vs. control at 24 hpi") +
      theme_bw()
@@ -171,26 +177,78 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
 
    </details>
 
-3. Next, you'll plot the expression levels of individual genes,
-   starting with the most highly significant DEG.
-   First, get the ID of this gene:
+3. The label is not well placed:
+   it overlaps with the point, and part of it falls outside the plot.
+   Fix this as follows:
+   - Use the `vjust` argument to move the label a bit above the point.
+   - The label is centered on the point by default.
+     Use the `hjust` argument to right-align the label instead, so that it ends at the point.
+
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
+
+   Here's what the geom_text() layer might look like:
+
+   ```{r, eval=FALSE}
+   geom_text(data = outlier, aes(label = gene_id), vjust = -1, hjust = 1) +
+   ```
+
+   </details>
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   ```{r}
+   res_df |>
+     ggplot(aes(x = log2FoldChange, y = -log10(padj), color = DEG)) +
+     geom_point() +
+     geom_hline(yintercept = -log10(0.05), linetype = "dashed") +
+     # Add the label a bit above the point (vjust), right-aligned to the point (hjust):
+     geom_text(data = outlier, aes(label = gene_id), vjust = -1, hjust = 1) +
+     scale_color_manual(values = c("grey60", "firebrick")) +
+     labs(title = "relictum vs. control at 24 hpi") +
+     theme_bw()
+   ```
+
+   </details>
+
+## Exercise 2: Plotting individual genes
+
+In this exercise, you'll plot the expression levels of individual genes,
+starting with the most highly significant DEG.
+
+1. Get the ID of the **most highly significant DEG**, and store it in an object `top_gene`.
+   You'll need the ID as a single value, not as a data frame,
+   so after getting the row of `res_df` for this gene, use the `pull()` function:
+   - `pull()` extracts the values of a single column from a data frame as a vector,
+     e.g. `pull(gene_id)`.
+   - Compare this with `select(gene_id)`, which returns a data frame with a single column.
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    ```{r}
    top_gene <- res_df |>
      arrange(padj) |>
-     head(n = 1)
+     head(n = 1) |>
+     pull(gene_id)
 
-   top_gene$gene_id
+   top_gene
    ```
 
-   DESeq2 has a plotting function, `plotCounts()`, but its plots are not very good.
-   We will still use that function, but only to quickly extract the counts
-   for our gene of interest in the right format for plotting, using `returnData = TRUE`:
+   </details>
+
+2. In week 13, you plotted counts from the long-format `counts_long` data frame.
+   Those were raw counts, which are not directly comparable among samples
+   because of the [differences in library size](/week13/w13a_data-wrangling.qmd#arrange-to-sort-data-frames).
+   Here, we'll instead plot **normalized** counts, which DESeq2 has computed for us.
+
+   An easy way to get these is with DESeq2's `plotCounts()` function.
+   Its own plots are not very good, but with `returnData = TRUE`,
+   it returns the normalized counts for a gene as a long-format data frame,
+   with the metadata already added:
 
    ```{r}
    focal_gene_counts <- plotCounts(
      dds,
-     gene = top_gene$gene_id,
+     gene = top_gene,
      intgroup = c("time", "treatment"),
      returnData = TRUE
    )
@@ -215,8 +273,8 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      theme(legend.position = "none")
    ```
 
-4. Make the same plot for the gene with the very high log~2~-fold change.
-   How would you interpret this?
+3. Make the same plot for the **gene with the very high log~2~-fold change**
+   that you identified in Exercise 1. How would you interpret this?
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -251,27 +309,32 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      filter(gene == "LOC120431476")
    ```
 
-   So, we have to be careful with taking our statistical results at face value, and need to
-   visualize important genes!
+   So, we have to be careful with taking our statistical results at face value,
+   and need to visualize important genes.
 
    </details>
 
-5. Plot one or two more of the most highly significant DEGs.
+4. Plot one or two more of the most highly significant DEGs.
    Do they have similar expression patterns across treatments and time points
    as the top DEG?
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-   For example, for the second most highly significant DEG:
+   First, get the top 3 DEGs:
 
    ```{r}
    top_genes <- res_df |>
      arrange(padj) |>
-     head(n = 3)
+     head(n = 3) |>
+     pull(gene_id)
+   ```
 
+   Plot the second most highly significant DEG:
+
+   ```{r}
    plotCounts(
      dds,
-     gene = top_genes$gene_id[2],
+     gene = top_genes[2],
      intgroup = c("time", "treatment"),
      returnData = TRUE
    ) |>
@@ -283,22 +346,73 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      theme(legend.position = "none")
    ```
 
+   This gene has nearly the same pattern as the top DEG:
+   at 24 hpi, expression is high in `control` and `cathemerium` but close to zero in `relictum`,
+   and at 10 dpi, expression is low in all three treatments.
+
+   Plot the third most highly significant DEG:
+
+   ```{r}
+   plotCounts(
+     dds,
+     gene = top_genes[3],
+     intgroup = c("time", "treatment"),
+     returnData = TRUE
+   ) |>
+     ggplot(aes(x = treatment, y = count, fill = treatment)) +
+     facet_wrap(vars(time)) +
+     geom_boxplot(alpha = 0.5, outlier.shape = NA) +
+     geom_point(size = 4, shape = 21, position = position_jitter(w = 0.1, h = 0)) +
+     theme_bw() +
+     theme(legend.position = "none")
+   ```
+
+   This gene has a different pattern.
+   It's highly expressed in all samples,
+   and at 24 hpi, `relictum` samples have only about half the expression of `control` samples.
+   At 10 dpi, there's no difference among the treatments.
+   The difference at 24 hpi is far smaller than for the top two DEGs,
+   but it's still highly significant because the variation among replicates is so small.
+
    </details>
 
-## Exercise 2: A customized PCA plot
+## Exercise 3: A customized PCA plot
+
+A PCA for RNA-seq data is often run with only the genes that vary most among samples,
+rather than with all genes.
+Most genes vary little among samples, so they add mostly noise
+and can obscure the patterns we're interested in.
+DESeq2's `plotPCA()` function by default uses only the 500 genes with the highest variance.
 
 1. Compare the PCA plot with different numbers of included genes.
    (Hint: figure out how to do so by looking at the help by running `?plotPCA`.)
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-   The `ntop` argument sets the number of genes (with the highest variance) to use,
-   which is 500 by default:
+   The `ntop` argument sets the number of genes to use. With the top 100 genes:
 
-   ```{r, eval=FALSE}
+   ```{r}
    plotPCA(dds_vst, ntop = 100, intgroup = c("time", "treatment"))
+   ```
+
+   With the top 5,000 genes:
+
+   ```{r}
    plotPCA(dds_vst, ntop = 5000, intgroup = c("time", "treatment"))
    ```
+
+   The overall patterns don't change much:
+   with any number of genes, PC1 separates the two time points,
+   and at 24 hpi, the `relictum` samples are separated from the other samples along PC2.
+   So, our conclusions from the lecture's PCA plot are robust.
+
+   What does change is the percentage of variance explained by PC1,
+   which goes down as more genes are included
+   (from 94% with 100 genes, to 85% with 500, to 66% with 5,000).
+   That's because the additional genes vary less among samples,
+   and their variation is less strongly tied to time point.
+   With 5,000 genes, the samples within each group are also more spread out,
+   especially along PC2.
 
    </details>
 
@@ -374,14 +488,12 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
 
    </details>
 
-## Exercise 3: More DEGs
+## Exercise 4: More DEGs
 
 1. The paper's Table 1 reports the numbers of **up- and downregulated** DEGs separately.
    Find these numbers for the `relictum_24hpi` vs. `control_24hpi` comparison.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   - **Solution using tidyverse/dplyr:**
 
    ```{r}
    # First we need to convert the results table into a regular data frame
@@ -392,25 +504,14 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      dplyr::count(log2FoldChange > 0)
    ```
 
-   - **Solution using base R:**
-
-   ```{r}
-   # Down-regulated (relictum < control):
-   sum(res_rc24$log2FoldChange < 0 & res_rc24$padj < 0.05, na.rm = TRUE)
-
-   # Up-regulated (relictum > control):
-   sum(res_rc24$log2FoldChange > 0 & res_rc24$padj < 0.05, na.rm = TRUE)
-   ```
-
    </details>
 
 2. The paper's Table 1 also reports the number of DEGs with an **absolute LFC \> 1**.
    Find out how many up- and downregulated DEGs with an absolute LFC \> 1
    we have for the `relictum_24hpi` vs. `control_24hpi` comparison.
+   Note that the `abs()` function returns absolute values, e.g. `abs(-1.5)` returns `1.5`.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   - **Solution using tidyverse/dplyr:**
 
    ```{r}
    # First we need to convert the results table into a regular data frame
@@ -421,42 +522,31 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      dplyr::count(log2FoldChange > 0)
    ```
 
-   - **Solution using base R:**
-
-   ```{r}
-   # Down-regulated (relictum < control):
-   sum(res_rc24$log2FoldChange < -1 & res_rc24$padj < 0.05, na.rm = TRUE)
-
-   # Up-regulated (relictum > control):
-   sum(res_rc24$log2FoldChange > 1 & res_rc24$padj < 0.05, na.rm = TRUE)
-   ```
-
    </details>
 
-3. Extract the results for one or more **other contrasts** in the paper's Table 1,
-   and compare the numbers of DEGs with those in the table.
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   For example, for `cathemerium` vs. `control` at 24 hpi:
-
-   ```{r}
-   res_cc24 <- results(
-     dds,
-     contrast = c("group", "cathemerium_24hpi", "control_24hpi")
-   )
-   sum(res_cc24$padj < 0.05, na.rm = TRUE)
-   ```
-
-   </details>
-
-## Exercise 4: Heatmaps
+## Exercise 5: Heatmaps
 
 Rather than plotting expression levels for many individual genes,
-you can create "heatmap" plots to plot dozens (possibly even hundreds) of genes at once.
+you can create "heatmap" plots to plot dozens or hundreds of genes at once.
 
-1. Make a heatmap of the top-25 most highly significant DEGs
-   with the `pheatmap()` function, by running the code below.
+If you went through the optional [additional plotting with _ggplot2_](/bonus/r-plotting.qmd#viridis-palettes) page,
+you saw how to make a simple heatmap with `geom_tile()`.
+But for gene expression heatmaps, you'll usually also want the following features,
+which are hard to add with _ggplot2_:
+
+- Clustering of genes (and possibly samples),
+  so genes with similar expression patterns are plotted next to each other
+- Scaling of expression levels for each gene,
+  so genes with very different expression levels can be compared
+- Annotation bars that show the treatment and time point of each sample
+
+Instead, we'll use the `pheatmap()` ("pretty heatmap") function from the _pheatmap_ package,
+which has these features built in,
+and is also used in DESeq2's own documentation.
+Unlike _ggplot2_, it takes a matrix as input rather than a long-format data frame.
+
+1. Make a **heatmap of the top-25 most highly significant DEGs**
+   by running the code below.
 
    First, create a vector with the IDs of these genes,
    by sorting the results table by adjusted p-value,
@@ -468,8 +558,6 @@ you can create "heatmap" plots to plot dozens (possibly even hundreds) of genes 
      head(n = 25) |>
      pull(gene_id)
    ```
-
-   (`pull()` extracts a single column from a data frame as a vector.)
 
    Unlike some of the functions in the lecture, `pheatmap()` can't directly use the DESeq2 object:
    you have to extract and subset the normalized count matrix,
@@ -543,67 +631,6 @@ you can create "heatmap" plots to plot dozens (possibly even hundreds) of genes 
      show_rownames = FALSE,
      scale = "row"
    )
-   ```
-
-   </details>
-
-## Exercise 5: Adding gene information to the DE results
-
-The gene IDs in the results table, like `LOC120423768`, don't tell you much about the genes.
-In week 13, you used the gene annotation table `genes.tsv`,
-which has a description and biotype for each gene.
-Here, you'll add this information to the DEGs.
-
-1. Read the file `/fs/ess/PAS3493/share/week13/genes.tsv` into a data frame `genes`.
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   ```{r, eval=FALSE}
-   genes <- read_tsv("/fs/ess/PAS3493/share/week13/genes.tsv")
-   ```
-
-   ```{r, echo=FALSE, message=FALSE}
-   genes <- read_tsv(here::here("assets/week13/genes.tsv"))
-   ```
-
-   </details>
-
-2. Convert `res_rc24` to a data frame,
-   and move its row names (the gene IDs) into a column called `gene_id`
-   (hint: `rownames_to_column()`).
-
-3. Add the gene information to this data frame with `left_join()`,
-   and look at the descriptions of the top-10 DEGs.
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   ```{r}
-   res_genes <- res_rc24 |>
-     as.data.frame() |>
-     rownames_to_column("gene_id") |>
-     left_join(genes, by = "gene_id")
-
-   res_genes |>
-     arrange(padj) |>
-     select(gene_id, description, log2FoldChange, padj) |>
-     head(n = 10)
-   ```
-
-   The two top DEGs are chymotrypsins,
-   including `LOC120423767`, the gene plotted on the
-   [optional plotting self-study page](/bonus/r-plotting.qmd#faceting).
-
-   </details>
-
-4. How many of the DEGs (adjusted p-value below 0.05) are protein-coding genes,
-   and how many are lncRNAs?
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   ```{r}
-   res_genes |>
-     filter(padj < 0.05) |>
-     count(biotype)
    ```
 
    </details>
@@ -710,13 +737,15 @@ from week 14, and fix it with the `here()` function.
 
    </details>
 
-2. In the terminal, create an empty file `.here` in your `week15` folder,
+2. Turn your `week15` folder into a Git repository,
    so that `here()` will treat `week15` as the top-level folder.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
+   With `week15` as your working directory in the terminal:
+
    ```bash
-   touch .here
+   git init
    ```
 
    </details>
@@ -804,15 +833,14 @@ and view it on GitHub, like you can do for your final project
 
    </details>
 
-4. Turn your `reports` folder into a Git repository,
-   and commit the `.qmd`, `.md`, and `.html` files, and the `_files` folder.
+4. Commit the `.qmd`, `.md`, and `.html` files, and the `_files` folder.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
+   With `week15` as your working directory in the terminal:
+
    ```bash
-   cd reports
-   git init
-   git add w15_exercises.qmd w15_exercises.md w15_exercises.html w15_exercises_files
+   git add reports/w15_exercises*
    git commit -m "Add week 15 exercises report"
    ```
 
@@ -854,7 +882,7 @@ In this exercise, you'll use Claude to take the analysis beyond the lecture,
 and to review your report.
 Keep working in your `reports/w15_exercises.qmd` document,
 with your `week15` folder open in Positron.
-Because your `reports` folder is now a Git repository,
+Because your `week15` folder is now a Git repository,
 you can see exactly what Claude changed with `git diff`,
 and undo any changes you don't want.
 
@@ -894,8 +922,7 @@ and undo any changes you don't want.
 
 ### All pairwise comparisons
 
-In the lecture, you extracted the results for one of the 6 pairwise comparisons in the paper,
-and in Exercise 3, you did so for one or more others.
+In the lecture, you extracted the results for one of the 6 pairwise comparisons in the paper.
 Here, you'll have Claude do this for all 6 at once.
 
 2. Ask Claude to add a section to your report that extracts the DE results
@@ -947,7 +974,7 @@ Here, you'll have Claude do this for all 6 at once.
    - Which 6 comparisons did Claude pick,
      and is the "focal" group listed first in each `contrast` vector?
    - Do the numbers for `relictum_24hpi` vs. `control_24hpi` match the ones you found
-     in [Exercise 3](#exercise-3-more-degs)?
+     in [Exercise 4](#exercise-4-more-degs)?
    - Did Claude follow the instructions in your `CLAUDE.md`?
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
@@ -1037,10 +1064,10 @@ Here, you'll have Claude do this for all 6 at once.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-   With `week15/reports` as your working directory in the terminal:
+   With `week15` as your working directory in the terminal:
 
    ```bash
-   git add w15_exercises.qmd
+   git add reports/w15_exercises.qmd
    git commit -m "Add all pairwise comparisons and upset plot"
    ```
 
@@ -1061,28 +1088,16 @@ Here, you'll have Claude do this for all 6 at once.
    There is no single right answer here.
    Suggestions that match the week 14 guidelines include
    moving `library(UpSetR)` to the first chunk,
-   moving file paths to the top of the document,
-   and adding `sessionInfo()` at the end.
-   Claude may also suggest things we didn't cover,
-   like using [_renv_](/bonus/renv.qmd):
+   moving file paths to the top of the document, and adding `sessionInfo()` at the end.
+   Claude may also suggest things we didn't cover:
    these can be good ideas, but only accept a change if you understand what it does.
 
    </details>
 
 ### Learning about your genes
 
-8. In [Exercise 5](#exercise-5-adding-gene-information-to-the-de-results),
-   you saw that the two top DEGs at 24 hpi are chymotrypsins.
+8. The two most highly significant DEGs at 24 hpi are chymotrypsins
+   (you can check this in the gene annotation table `genes.tsv` that you used in week 13).
    Ask Claude what is known about the function of chymotrypsins in mosquitoes,
    and to give you sources for its answer.
    Open one of these sources, and check that it says what Claude says it does.
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   Claude will likely tell you that chymotrypsins are proteases
-   in the mosquito midgut that help digest the blood meal.
-
-   When checking a source, look for the specific claim that Claude based on it,
-   and not just for the right topic.
-
-   </details>
