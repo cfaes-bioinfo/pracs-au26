@@ -1,0 +1,958 @@
+---
+title: "Unix data tools II: `awk` and `sed`"
+subtitle: "Optional self-study content for week 4"
+pagetitle: "Bonus: Unix data tools II"
+date: 2026-10-10
+date-modified: last-modified
+author:
+  - name: Jelmer Poelstra
+    orcid: 0000-0002-3514-7462
+    email: poelstra.1@osu.edu
+    affiliation:
+      - name: CFAES Bioinformatics Core, Ohio State University
+        url: https://go.osu.edu/bioinformatics-core
+      - name: Dept. of Plant Pathology, Ohio State University
+        url: https://plantpath.osu.edu
+other-links:
+  - text: "Week 4 overview"
+    icon: check2-all
+    href: ../week04/w4_overview.html
+  - text: "w4c: Shell files II"
+    icon: book
+    href: ../week04/w4c_shell-files2.html
+  - text: "Unix data tools I (bonus)"
+    icon: book
+    href: shell-data-tools.html
+bibliography: ../references.bib
+language:
+  title-block-published: "Published on"
+  title-block-modified: "Page last modified"
+---
+
+--------------------------------------------------------------------------------
+
+<hr style="height:10pt; visibility:hidden;" />
+
+## Introduction
+
+This page is a follow-up to
+[Unix data tools I](shell-data-tools.qmd),
+which covered regular expressions, more `sort` and `uniq`, `column` and `paste`, and `tr`.
+Work through that page before you go through this one,
+since this page will use regular expressions throughout.
+Here, you'll learn:
+
+- [`awk`](#awk-for-tabular-data-processing) to filter and process tabular data
+- [`sed`](#sed-to-find-and-replace) to find and replace text, and more
+
+### Setting up
+
+You'll keep working with the files you set up at the
+[start of the Unix data tools I page](shell-data-tools.qmd#setting-up).
+
+At [https://ondemand.osc.edu {{< fa external-link >}}](https://ondemand.osc.edu){target="_blank"},
+start a VS Code session in `/fs/ess/PAS3493/people/$USER`,
+and move into the dir with those files:
+
+```bash
+cd week04/data-tools
+```
+
+## `awk` for tabular data processing
+
+`awk` is a small programming language in its own right,
+which is especially good at quickly processing tabular data.
+For example, it can select rows based on the values in specific columns,
+reorder columns, or do calculations.
+To understand `awk`, you need to know about two core concepts:
+**records and fields**, and **pattern-action pairs**.
+
+### Records and fields
+
+`awk` processes its input one **record** at a time,
+and by default, each line is one record.
+Within a record, each column is a **field**.
+The entire record is available as `$0`, and the fields as
+`$1` (first column), `$2` (second column), and so on.
+
+An `awk` command is placed between single quotes,
+and actions go between curly braces `{ }`.
+For example, to print columns 3 and 1 of the metadata file:
+
+```bash
+awk '{ print $3, $1 }' metadata.tsv | head -n 3
+```
+```bash-out
+treatment sample_id
+cathemerium S82
+cathemerium S75
+```
+
+This already goes beyond `cut`, which can't change the order of columns.
+Note how the comma `,` between the columns made `awk` separate them with a space.
+
+- Without the comma, the columns are simply pasted together with no separator:
+
+  ```bash
+  awk '{ print $3 $1 }' metadata.tsv | head -n 3
+  ```
+  ```bash-out
+  treatmentsample_id
+  cathemeriumS82
+  cathemeriumS75
+  ```
+
+- And to separate columns with a Tab, you can add a `"\t"`:
+
+  ```bash
+  awk '{ print $3 "\t" $1 }' metadata.tsv | head -n 3
+  ```
+  ```bash-out
+  treatment       sample_id
+  cathemerium     S82
+  cathemerium     S75
+  ```
+
+### Setting the column delimiter with `-F`
+
+By default, `awk` splits fields on _any_ whitespace: Tabs as well as spaces.
+That works for the metadata file, which contains no spaces,
+but not entirely for the GTF file, whose ninth column contains spaces.
+
+See what happens when you try to print column 9 of a GTF line:
+
+```bash
+grep -v '^#' annot.gtf | head -n 1 | awk '{ print $9 }'
+```
+```bash-out
+gene_id
+```
+
+The built-in variable `NF` (**n**umber of **f**ields) shows that `awk`
+split this line into 24 fields, rather than the 9 columns of a GTF file:
+
+```bash
+grep -v '^#' annot.gtf | head -n 1 | awk '{ print NF }'
+```
+```bash-out
+24
+```
+
+With `-F '\t'`, you tell `awk` to only split fields on Tabs:
+
+```bash
+grep -v '^#' annot.gtf | head -n 1 | awk -F '\t' '{ print NF }'
+```
+```bash-out
+9
+```
+
+To be safe, always use `-F '\t'` with Tab-separated files.
+
+### Pattern-action pairs
+
+The general syntax of an `awk` command is `awk 'pattern { action }' file`, where:
+
+- The **pattern** is a condition that is tested for each record.
+- The **action** is performed for each record for which the pattern is true.
+
+Either of the two can be omitted:
+
+- **Omit the pattern**, like in the examples above, and the action is performed for every record.
+- **Omit the action**, and every record that matches the pattern is simply printed in full.
+
+#### Patterns
+
+Patterns are often comparisons, such as `$3 == "control"`,
+which will only keep records where column 3 equals "control"
+(note the double `==` and the quotes around the text to be matched).
+For example, to print all control samples:
+
+```bash
+awk -F '\t' '$3 == "control"' metadata.tsv
+```
+```bash-out
+S78     10dpi   control
+S84     10dpi   control
+S77     10dpi   control
+S81     10dpi   control
+S66     24hpi   control
+S69     24hpi   control
+S63     24hpi   control
+```
+
+You can also combine multiple patterns with logical operators,
+such as `&&` ("and") and `||` ("or").
+For example, to print all infected (i.e., non-control) samples from the 24hpi time point:
+
+```bash
+awk -F '\t' '$2 == "24hpi" && $3 != "control"' metadata.tsv
+```
+```bash-out
+S64     24hpi   cathemerium
+S67     24hpi   cathemerium
+S70     24hpi   cathemerium
+S71     24hpi   relictum
+S74     24hpi   relictum
+S65     24hpi   relictum
+S68     24hpi   relictum
+```
+
+Here are the most important comparison and logical operators:
+
+| Operator                          | Meaning                                                     |
+| --------------------------------- | ----------------------------------------------------------- |
+| `a == b`                          | `a` is equal to `b`                                         |
+| `a != b`                          | `a` is not equal to `b`                                     |
+| `a < b` / `a > b`                 | `a` is less than / greater than `b`                         |
+| `a <= b` / `a >= b`               | `a` is less than or equal to / greater than or equal to `b` |
+| `a ~ /b/`                         | `a` matches regular expression `b`                          |
+| `a !~ /b/`                        | `a` does not match regular expression `b`                   |
+| `a && b`                          | `a` **and** `b`                                             |
+| `a` <code>&#124;&#124;</code> `b` | `a` **or** `b`                                              |
+| `!a`                              | **not** `a`                                                 |
+
+: {.striped .hover}
+
+<hr style="height:1pt; visibility:hidden;" />
+
+As the table shows, `awk` can also use **regular expressions**,
+which go between forward slashes.
+For example, `$1 ~ /^NW_/` selects features on the unplaced scaffolds, whose IDs start with `NW_`.
+
+You can also **calculate** in patterns.
+For example, to calculate the length of a GTF feature,
+you can subtract the start position (column 4) from the end position (column 5),
+adding 1^[
+The plus 1 is needed because GTF coordinates are "1-based and inclusive":
+a feature with start and end position 2046 is 1 base long.
+Watch out: in other formats, like BED, this is not the case.].
+You could use this to print all genes longer than 1 Mb (1,000,000 bases):
+
+```bash
+awk -F '\t' '$3 == "gene" && $5 - $4 + 1 > 1000000' annot.gtf
+```
+```bash-out
+NC_068939.1     Gnomon  gene    10362825        11542514        .       +       .       gene_id "LOC120432606"; transcript_id ""; db_xref "GeneID:120432606"; description "RNA-binding protein Musashi homolog Rbp6"; gbkey "Gene"; gene "LOC120432606"; gene_biotype "protein_coding";
+```
+
+Only one gene, on chromosome 3, is that long.
+
+#### Actions
+
+Patterns and actions can be combined.
+For example, to print the sequence ID, start, end, and length of each gene:
+
+```bash
+awk -F '\t' '$3 == "gene" { print $1, $4, $5, $5 - $4 + 1 }' annot.gtf | head -n 3
+```
+```bash-out
+NC_068937.1 2046 110808 108763
+NC_068937.1 48457 50554 2098
+NC_068937.1 76295 82374 6080
+```
+
+::: exercise
+#### {{< fa user-edit >}} Exercise 1: `awk`
+
+1. Print the sample ID and the treatment, in that order, of all 10dpi samples.
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   Select the 10dpi samples with a pattern on column 2,
+   and print columns 1 and 3:
+
+   ```bash
+   awk -F '\t' '$2 == "10dpi" { print $1, $3 }' metadata.tsv
+   ```
+   ```bash-out
+   S82 cathemerium
+   S75 cathemerium
+   S79 cathemerium
+   S83 cathemerium
+   S78 control
+   S84 control
+   S77 control
+   S81 control
+   S76 relictum
+   S80 relictum
+   S85 relictum
+   S86 relictum
+   ```
+   </details>
+
+2. How many genes are on the mitochondrial genome, which has the ID `NC_015079.1`?
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   Combine a pattern on column 1 with one on column 3 using `&&`,
+   and count the selected lines with `wc -l`:
+
+   ```bash
+   awk -F '\t' '$1 == "NC_015079.1" && $3 == "gene"' annot.gtf | wc -l
+   ```
+   ```bash-out
+   13
+   ```
+   </details>
+
+3. How many genes are on the unplaced scaffolds, whose IDs start with `NW_`?
+   _(Hint: use the `~` operator from the table above.)_
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   Use a regular expression for column 1, and an exact match for column 3:
+
+   ```bash
+   awk -F '\t' '$1 ~ /^NW_/ && $3 == "gene"' annot.gtf | wc -l
+   ```
+   ```bash-out
+   707
+   ```
+   </details>
+:::
+
+### `BEGIN` and `END`
+
+Two special patterns are `BEGIN` and `END`,
+whose actions are performed only once instead of for each record:
+before the first record (`BEGIN`) or after the last record (`END`).
+
+`BEGIN` is often used to set variables.
+For example, setting the variable `OFS` (**o**utput **f**ield **s**eparator)
+to a Tab makes the commas in `print` produce Tabs instead of spaces:
+
+```bash
+awk -F '\t' 'BEGIN { OFS = "\t" } $3 == "gene" { print $1, $4, $5, $5 - $4 + 1 }' annot.gtf |
+  head -n 3
+```
+```bash-out
+NC_068937.1     2046    110808  108763
+NC_068937.1     48457   50554   2098
+NC_068937.1     76295   82374   6080
+```
+
+`END` is useful for printing a summary after processing all records.
+For example, to compute the mean gene length,
+add up the lengths of all genes in a variable `sum`,
+count the genes in a variable `n`, and divide the two at the end:
+
+```bash
+awk -F '\t' '$3 == "gene" { sum += $5 - $4 + 1; n++ } END { print sum / n }' annot.gtf
+```
+```bash-out
+18961.9
+```
+
+In this command:
+
+- `sum += x` is shorthand for `sum = sum + x`.
+- `n++` is shorthand for `n = n + 1`.
+- Two statements within one action are separated by a semicolon `;`.
+- You don't need to create (initialize) `sum` and `n` beforehand:
+  they'll be created automatically and start out as 0.
+
+### Processing FASTQ files with `awk`
+
+The built-in variable `NR` holds the current record (line) number.
+For example, `awk 'NR > 1'` skips the first line, like `tail -n +2` does,
+which is handy for files with a header.
+
+`NR` is also very handy for FASTQ files,
+where the sequence is always on the 2nd line of each 4-line record.
+So, the sequences are on lines 2, 6, 10, 14, and so on.
+
+How can you select those lines?
+The `%` operator gives the _remainder_ after a division.
+For example, `6 % 4` is 2, because 4 fits into 6 once, with 2 left over.
+Lines 2, 6, 10, and 14 all leave a remainder of 2 when divided by 4,
+while the other lines leave a remainder of 0, 1, or 3.
+Therefore, the pattern `NR % 4 == 2` selects exactly the sequence lines.
+
+Combined with the `length()` function,
+this gives you the length of every read:
+
+```bash
+zcat S63_R1.fastq.gz | awk 'NR % 4 == 2 { print length($0) }' | head -n 3
+```
+```bash-out
+74
+74
+73
+```
+
+To turn these read lengths into a frequency table,
+pipe them into `sort | uniq -c | sort -nr`:
+
+```bash
+zcat S63_R1.fastq.gz | awk 'NR % 4 == 2 { print length($0) }' |
+  sort | uniq -c | sort -nr | head -n 5
+```
+```bash-out
+ 303297 74
+ 123453 73
+  32678 35
+  28617 72
+   8483 71
+```
+
+Most reads are 72--74 bases long,
+but 32,678 reads are only 35 bases long ---
+nearly all of these are the all-`N` reads you saw in the [week 4 `less` exercise](../week04/w4c_shell-files2.qmd#less-to-page-through-files)
+and in the [`paste` section](shell-data-tools.qmd#paste-to-combine-lines) on the first page.
+
+### Built-in variables
+
+The following are some useful built-in variables in `awk`:
+
+::: {.columns}
+::: {.column width="10%"}
+
+:::
+::: {.column width="80%"}
+
+| Variable        | Meaning                                                                  |
+| --------------- | ------------------------------------------------------------------------ |
+| `$0`            | The entire record (by default, a line)                                   |
+| `$1`, `$2`, ... | The first, second, ... field (by default, a column)                      |
+| `NR`            | **N**umber of the current **r**ecord (in `END`: total number of records) |
+| `NF`            | **N**umber of **f**ields in the current record                           |
+| `FS`            | Input **f**ield **s**eparator (set with `-F`; default: any whitespace)   |
+| `OFS`           | **O**utput **f**ield **s**eparator (default: a space)                    |
+
+: {.striped .hover tbl-colwidths="[20,80]"}
+
+:::
+::: {.column width="10%"}
+
+:::
+:::
+
+<hr style="height:1pt; visibility:hidden;" />
+
+::: {.callout-note collapse="true"}
+#### Some useful functions and statements _(Click to expand)_
+
+| Function / statement | Meaning
+|----------------------|--------------------------------|
+| `length(s)`          | Number of characters in `s` (`length()` alone: in the whole record)
+| `tolower(s)` / `toupper(s)` | `s` converted to lowercase / uppercase
+| `substr(s, start, n)` | The part of `s` that starts at position `start` and is `n` characters long
+| `split(s, arr, sep)` | Splits `s` into pieces on `sep`, and stores the pieces in array `arr`
+| `sub(regex, repl, s)` | Replaces the first match of `regex` in `s` by `repl`
+| `gsub(regex, repl, s)` | Replaces every match of `regex` in `s` by `repl`
+| `next`               | Skips to the next record, without considering any remaining pattern-action pairs
+| `exit`               | Stops processing records (any `END` action is still performed)
+
+: {.striped .hover tbl-colwidths="[28,72]"}
+
+:::
+
+::: exercise
+#### {{< fa user-edit >}} Exercise 2: `awk`
+
+1. A classmate wants to print the control samples, but makes a small typo:
+
+   ```bash
+   awk -F '\t' '$3 = "control"' metadata.tsv
+   ```
+
+   What do you think this will print? Run the command to check.
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   It prints _every_ line, with the third column replaced by `control`
+   (and with spaces instead of Tabs between the columns):
+
+   ```bash-out
+   sample_id time control
+   S82 10dpi control
+   S75 10dpi control
+   [...]
+   ```
+
+   A single `=` doesn't compare but _assigns_ a value:
+   it sets column 3 to `control` for every line.
+   Furthermore, the result of that assignment, the text `control`, counts as "true",
+   so every line is printed.
+   When `awk` changes a field, it rebuilds the line using `OFS`, which is a space by default.
+
+   With `==`, the command works as intended:
+
+   ```bash
+   awk -F '\t' '$3 == "control"' metadata.tsv
+   ```
+   </details>
+
+2. Compute the mean length of exons.
+   Why do you think it is so much shorter than the mean gene length of nearly 19,000 bases?
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   Change the pattern from `"gene"` to `"exon"`:
+
+   ```bash
+   awk -F '\t' '$3 == "exon" { sum += $5 - $4 + 1; n++ } END { print sum / n }' annot.gtf
+   ```
+   ```bash-out
+   542.133
+   ```
+
+   Exons are only about 540 bases long on average,
+   because most genes consist of multiple exons separated by introns,
+   which are often much longer than the exons.
+   The length of a gene spans all of its exons _and_ introns.
+   </details>
+
+3. Remove all reads shorter than 50 bases from `S63_R1.fastq.gz`,
+   and save the remaining reads in a new FASTQ file `S63_R1_filtered.fastq`.
+   How many reads are left?
+
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
+   Put each read on one line with `paste`, filter with `awk`,
+   and then turn each line back into a 4-line FASTQ record with `tr`.
+   (The `length()` function can also take a specific field, like `length($2)`.)
+   </details>
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   After `paste - - - -`, the sequence is in column 2,
+   so keep only lines with `length($2) >= 50`.
+   Here, `-F '\t'` is essential: the FASTQ header contains spaces,
+   so without it, `$2` would be the read number from the header (e.g. `8435456`),
+   and every read would be removed.
+   Then, replace the Tabs that `paste` inserted by newlines:
+
+   ```bash
+   zcat S63_R1.fastq.gz |
+       paste - - - - |
+       awk -F '\t' 'length($2) >= 50' |
+       tr '\t' '\n' > S63_R1_filtered.fastq
+   ```
+
+   Count the reads by dividing the number of lines by 4:
+
+   ```bash
+   wc -l S63_R1_filtered.fastq
+   ```
+   ```bash-out
+   1869040 S63_R1_filtered.fastq
+   ```
+
+   1,869,040 / 4 = 467,260 reads are left,
+   so 32,740 reads were shorter than 50 bases.
+
+   _(In practice, you would use a dedicated read-trimming program for this,_
+   _which can filter reads by length and quality in one go.)_
+   </details>
+:::
+
+## `sed` to find and replace
+
+### Substitution with `s/pattern/replacement/`
+
+`sed` (**s**tream **ed**itor) is most often used to **find and replace** text,
+using the syntax `s/pattern/replacement/`, where `s` stands for "substitute".
+
+Unlike `tr`, it replaces whole patterns rather than single characters.
+Recall from the first exercise in the [`tr` section](shell-data-tools.qmd#tr-to-translate-characters)
+that you could not replace the treatment "control" by "mock" with `tr` ---
+but you can easily do it with `sed`:
+
+```bash
+sed 's/control/mock/' metadata.tsv | grep 'mock'
+```
+```bash-out
+S78     10dpi   mock
+S84     10dpi   mock
+S77     10dpi   mock
+S81     10dpi   mock
+S66     24hpi   mock
+S69     24hpi   mock
+S63     24hpi   mock
+```
+
+The pattern is a regular expression,
+and by default, `sed` only replaces the **first match on each line** --- for example:
+
+```bash
+echo "AAACCCAAA" | sed 's/A/T/'
+```
+```bash-out
+TAACCCAAA
+```
+
+To replace all matches, add the `g` ("global") modifier at the end:
+
+```bash
+echo "AAACCCAAA" | sed 's/A/T/g'
+```
+```bash-out
+TTTCCCTTT
+```
+
+### Saving the output of `sed`
+
+Like the other commands you have seen so far,
+`sed` does not change the input file, but prints its output to the screen.
+To save the output, redirect it to a **new** file
+(recall from week 4 that you should
+[never redirect to the input file itself](../week04/w4c_shell-files2.qmd#dont-redirect-back-to-the-input-file)):
+
+```bash
+sed 's/control/mock/' metadata.tsv > metadata_mock.tsv
+```
+
+`sed` also has an `-i` option to edit a file **in place**,
+e.g. `sed -i 's/control/mock/' metadata.tsv`.
+This is convenient, but be careful: there is no undo,
+so make sure your command works before adding `-i`.
+
+### Selecting lines with addresses
+
+By default, `sed` operates on every line.
+You can restrict it to certain lines by putting an "**address**" in front of the command:
+either a line number or range of line numbers, or a regular expression between slashes.
+
+For example, many tools use only the first "word" of a FASTA header as the sequence ID,
+and long headers can be a nuisance.
+To remove everything from the first space onwards, but only on header lines:
+
+```bash
+sed '/^>/ s/ .*//' genome.fna | grep '^>' | head -n 3
+```
+```bash-out
+>NC_068937.1
+>NC_068938.1
+>NC_068939.1
+```
+
+Besides `s`, two other handy `sed` commands are `d` (**d**elete) and `p` (**p**rint).
+
+To delete all lines starting with `#`,
+which does the same as `grep -v '^#'`:
+
+```bash
+sed '/^#/d' annot.gtf | head -n 1
+```
+```bash-out
+NC_068937.1     Gnomon  gene    2046    110808  .       +       .       gene_id "LOC120427725"; transcript_id ""; db_xref "GeneID:120427725"; description "homeotic protein deformed"; gbkey "Gene"; gene "LOC120427725"; gene_biotype "protein_coding";
+```
+
+To delete the first line (here, the header),
+which does the same as `tail -n +2`:
+
+```bash
+sed '1d' metadata.tsv | head -n 3
+```
+```bash-out
+S82     10dpi   cathemerium
+S75     10dpi   cathemerium
+S79     10dpi   cathemerium
+```
+
+To print lines 12 to 13,
+which does the same as `head -n 13 | tail -n 2`:
+
+```bash
+sed -n '12,13p' genome.fna
+```
+```bash-out
+CCTAATTCATGGAGGTGAATAGAGCATACGTAAATACAAAACTCATGACATTAGCCTGTAAGGATTGTGTaattaatgca
+aaaatattgaTAGAATGAAAGATGCAAGTCccaaaaattttaagtaaatgaATAGTAATCATAAAGATAActgatgatga
+```
+
+The `-n` option turns off `sed`'s default printing of every line,
+so only the lines selected with `p` are printed.
+
+::: exercise
+#### {{< fa user-edit >}} Exercise 3: `sed`
+
+Print only the header lines of `genome.fna` with `sed`,
+which `grep '^>'` would also do.
+
+<details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+Use the regex `/^>/` as the address, the `p` command to print those lines,
+and `-n` to turn off the printing of all other lines:
+
+```bash
+sed -n '/^>/p' genome.fna | head -n 3
+```
+```bash-out
+>NC_068937.1 Culex pipiens pallens isolate TS chromosome 1, TS_CPP_V2, whole genome shotgun sequence
+>NC_068938.1 Culex pipiens pallens isolate TS chromosome 2, TS_CPP_V2, whole genome shotgun sequence
+>NC_068939.1 Culex pipiens pallens isolate TS chromosome 3, TS_CPP_V2, whole genome shotgun sequence
+```
+
+Without `-n`, every header line would be printed twice,
+and all other lines once.
+
+</details>
+:::
+
+### Using a different delimiter
+
+The `/` in `s/pattern/replacement/` can be replaced by (almost) any other character.
+This is useful when the pattern or replacement contains slashes, like file paths.
+For example, to remove the dirs from a list of file paths
+(the `.*/` greedily matches everything up to and including the _last_ `/`):
+
+```bash
+ls ../../garrigos/fastq/*fastq.gz | sed 's#.*/##' | head -n 3
+```
+```bash-out
+S63_R1.fastq.gz
+S63_R2.fastq.gz
+S64_R1.fastq.gz
+```
+
+To apply multiple substitutions in one `sed` command, put `-e` before each one.
+For example, to also remove the read direction and extension,
+and get a list of sample IDs:
+
+```bash
+ls ../../garrigos/fastq/*fastq.gz | sed -e 's#.*/##' -e 's/_R[12]\.fastq\.gz$//' | sort -u | head -n 3
+```
+```bash-out
+S63
+S64
+S65
+```
+
+### Capture groups and backreferences
+
+A powerful regex feature is that you can **capture** parts of a match by putting
+them in parentheses `( )`,
+and then **recall** them in the replacement with `\1` (the first group),
+`\2` (the second group), and so on.
+This is an extended regex feature, so use `sed -E` to enable it.
+
+For example, to extract the sample ID from a FASTQ file name,
+capture everything before the first underscore,
+and replace the entire file name by just that captured part:
+
+```bash
+echo "S63_R1.fastq.gz" | sed -E 's/^([^_]+)_.*/\1/'
+```
+```bash-out
+S63
+```
+
+Here, `([^_]+)` captures one or more characters that are not an underscore,
+and `_.*` matches the rest of the file name, which is not captured.
+
+You can also use multiple capture groups.
+For example, genomic regions are often written as `<seqID>:<start>-<end>`.
+To turn such a region into three Tab-separated columns:
+
+```bash
+echo "NC_068937.1:2046-110808" | sed -E 's/^([^:]+):([0-9]+)-([0-9]+)$/\1\t\2\t\3/'
+```
+```bash-out
+NC_068937.1     2046    110808
+```
+
+Here, `([^:]+)` captures everything up to the colon,
+and each `([0-9]+)` captures a number.
+
+Capture groups are also a way to extract information from a line.
+Unlike `grep -o`, which prints the entire match (e.g. `gene_id "LOC120427725"`),
+capture groups let you keep just a part of the match.
+For example, to extract the gene ID from the GTF's gene lines,
+match the _entire_ line,
+and replace it by just the captured ID:
+
+```bash
+awk -F '\t' '$3 == "gene"' annot.gtf | sed -E 's/.*gene_id "([^"]+)".*/\1/' | head -n 3
+```
+```bash-out
+LOC120427725
+LOC120427726
+LOC128092783
+```
+
+Let's try the same with the transcript IDs, on all lines of the GTF file:
+
+```bash
+grep -v '^#' annot.gtf | sed -E 's/.*transcript_id "([^"]+)".*/\1/' | head -n 3
+```
+```bash-out
+NC_068937.1     Gnomon  gene    2046    110808  .       +       .       gene_id "LOC120427725"; transcript_id ""; db_xref "GeneID:120427725"; description "homeotic protein deformed"; gbkey "Gene"; gene "LOC120427725"; gene_biotype "protein_coding";
+XM_052707445.1
+XM_052707445.1
+```
+
+What went wrong in the first line?
+Gene lines have an empty transcript ID (`transcript_id ""`),
+which doesn't match `[^"]+` (one or more non-quote characters).
+And when the pattern doesn't match, `sed` simply prints the line unchanged.
+
+The solution is to combine the `-n` option with the `p` modifier,
+which prints a line only if a substitution was made:
+
+```bash
+grep -v '^#' annot.gtf | sed -E -n 's/.*transcript_id "([^"]+)".*/\1/p' | head -n 3
+```
+```bash-out
+XM_052707445.1
+XM_052707445.1
+XM_052707445.1
+```
+
+::: exercise
+#### {{< fa user-edit >}} Exercise 4: `sed`
+
+1. Above, `sed 's#.*/##'` removed the dirs from a file path.
+   What do you think the command below will print instead? Run it to check.
+
+   ```bash
+   echo "../../garrigos/fastq/S63_R1.fastq.gz" | sed 's#/.*##'
+   ```
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   ```bash-out
+   ..
+   ```
+
+   The pattern `/.*` matches the _first_ `/` and everything after it,
+   so only the first `..` is left.
+   </details>
+
+2. Create a version of the metadata file in which the `time` column holds
+   the number of hours post-infection:
+   `240` instead of `10dpi`, and `24` instead of `24hpi`.
+   Also rename the column header from `time` to `time_h`
+   --- make sure that only the header is affected.
+
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
+   Use `-e` for multiple substitutions,
+   and an address to restrict the header change to line 1.
+   </details>
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   ```bash
+   sed -e '1s/time/time_h/' -e 's/10dpi/240/' -e 's/24hpi/24/' metadata.tsv > metadata_hours.tsv
+   head -n 3 metadata_hours.tsv
+   ```
+   ```bash-out
+   sample_id       time_h  treatment
+   S82     240     cathemerium
+   S75     240     cathemerium
+   ```
+
+   In this case, `s/time/time_h/` without the `1` address would have worked too,
+   because no other line contains `time`.
+   But with the address, you can be sure that only the header line is changed.
+   </details>
+
+3. Do the reverse of the `sed` capture group example above:
+   for each gene in the GTF file, print its region in the format
+   `<seqID>:<start>-<end>`, e.g. `NC_068937.1:2046-110808`.
+   Can you think of a way to do this with `awk` instead?
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   With `sed`, first select the gene lines and columns 1, 4, and 5.
+   Then, replace the first Tab by a `:`, and the next one by a `-`.
+   Because `sed` only replaces the first match on each line,
+   the second substitution acts on what was originally the second Tab:
+
+   ```bash
+   awk -F '\t' '$3 == "gene"' annot.gtf | cut -f 1,4,5 |
+       sed -e 's/\t/:/' -e 's/\t/-/' | head -n 3
+   ```
+   ```bash-out
+   NC_068937.1:2046-110808
+   NC_068937.1:48457-50554
+   NC_068937.1:76295-82374
+   ```
+
+   Capture groups work too:
+
+   ```bash
+   awk -F '\t' '$3 == "gene"' annot.gtf | cut -f 1,4,5 |
+       sed -E 's/^([^\t]+)\t([0-9]+)\t([0-9]+)$/\1:\2-\3/' | head -n 3
+   ```
+
+   With `awk`, this is a lot simpler:
+   print the columns separated by the desired text (between quotes):
+
+   ```bash
+   awk -F '\t' '$3 == "gene" { print $1 ":" $4 "-" $5 }' annot.gtf | head -n 3
+   ```
+
+   As you can see, there is often more than one way to do something with these tools.
+   </details>
+:::
+
+<hr style="height:1pt; visibility:hidden;" />
+
+::: {.callout-note collapse="true"}
+#### Using shell variables in `awk` and `sed` _(Click to expand)_
+
+Once you start writing shell scripts in week 7,
+you may want to use a shell variable in an `awk` or `sed` command.
+But because these commands are in single quotes,
+the shell doesn't replace the variable by its value:
+
+```bash
+treatment="control"
+# This doesn't work: it prints nothing
+awk -F '\t' '$3 == $treatment' metadata.tsv
+```
+
+- In `awk`, pass the variable with the `-v` option:
+
+  ```bash
+  awk -F '\t' -v trt="$treatment" '$3 == trt' metadata.tsv
+  ```
+
+- In `sed`, use double quotes instead of single quotes:
+
+  ```bash
+  sed "s/$treatment/mock/" metadata.tsv
+  ```
+:::
+
+## Wrap-up: which tool when?
+
+::: {.columns}
+::: {.column width="5%"}
+
+:::
+::: {.column width="90%"}
+
+| Task                                            | Tool(s)
+|-------------------------------------------------|---------------------------
+| Find lines that contain a (regex) pattern       | `grep`
+| Extract the matching part of lines              | `grep -o`, or `sed -E` with capture groups
+| Select columns                                  | `cut`; `awk` to also reorder them
+| Select rows based on the values in a column     | `awk`
+| Calculate with values in columns                | `awk`
+| Replace text                                    | `sed`; `tr` for single characters
+| Count or summarize values                       | `sort` and `uniq -c`
+
+: {.striped .hover tbl-colwidths="[55,45]"}
+
+:::
+::: {.column width="5%"}
+:::
+:::
+
+<hr style="height:1pt; visibility:hidden;" />
+
+These tools are especially useful for quick, one-off questions about (large) files,
+and for small processing steps in shell scripts.
+But when a pipeline gets long or hard to read,
+it's often better to switch to:
+
+- **R or Python**, for more complex data wrangling, statistics, and plotting
+  (you'll start learning R in week 12).
+- **Dedicated bioinformatics tools**, for format-specific tasks like
+  filtering or reverse complementing reads and sequences.
+  Such tools handle the details of file formats for you.
+
+<hr style="height:1pt; visibility:hidden;" />

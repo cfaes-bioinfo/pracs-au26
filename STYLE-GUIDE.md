@@ -16,17 +16,66 @@ but they make diffs smaller and the source easier to read and edit.
 
 - No period at the end of items that are just a link, a citation,
   or a sentence fragment
-- A period at the end of items that are full sentences,
-  or that end with a description (e.g. after ` --- ` or ` -- `)
+- A period at the end of items that are or contain a full sentence
+  (e.g. a description after ` --- ` that is a full sentence)
 
 For example:
 
 ```markdown
 - Ohio State's [AI landing page](https://ai.osu.edu)
 - [Claude Academy](https://academy.claude.com) ---
-  Multiple free short courses by Anthropic on using AI.
+  free short courses by Anthropic on using AI
 - For more, see the [AI section of the Resources page](../ref/resources.qmd#ai).
 ```
+
+## Canonical terms and notation
+
+Use these forms site-wide.
+When unsure about a term not listed here, grep the site for the majority form.
+
+**Spellings and capitalization**
+
+- username, dataset, data frame, subdir, workflow management system
+- rerun, reuse (no hyphen); "test run" (noun)
+- ShellCheck, OnDemand, Version Control System, Slurm log file
+- genAI (mid-sentence; "GenAI" only at the start of a sentence)
+- OSU's "Generative AI Service"; "OSC Project" (capitalized); "Final Project"
+- The semester is "Autumn" (not "Fall")
+- Garrigós (with accent)
+
+**Dashes**
+
+- `---` for an em dash, including before a description in a list item
+- `--` for number ranges (`15--30 minutes`) and in "Topic -- subtopic" titles
+
+**Keyboard shortcuts**
+
+Use `<kbd>Ctrl/⌘</kbd>` for keys that differ between Windows/Linux and Mac,
+with no spaces around `+`: `<kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>`.
+
+**`<summary>` labels for click-to-reveal blocks**
+
+```html
+<summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+<summary>{{< fa check-circle >}} &nbsp; _Click to see the answer_</summary>
+<summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
+```
+
+Always "Click to see ...", never "Click for" or "Click here".
+Collapsed callout titles end in `_(Click to expand)_`.
+
+**Week overview pages**
+
+Section headings: `## Overview`, `## Learning goals`, `## Assignments and exercises`,
+then optionally `## Readings`, `## Optional self-study material`, `## Further resources`.
+Learning-goal items get no terminal period.
+Overview page titles match the navbar labels in `_quarto.yml`.
+
+**VS Code start page**
+
+Call it what the current screenshot on that page shows.
+In OSC's Code Server as of week 5 of AU26, this is the `Welcome` document with a `Recent` section
+(earlier versions showed `Get Started`).
 
 ## Callouts
 

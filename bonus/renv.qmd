@@ -29,47 +29,18 @@ language:
 
 <hr style="height:10pt; visibility:hidden;" />
 
-<!----
-TODO: Test the full walkthrough on this page at OSC, and add `r-out` output blocks
-for `renv::init()`, `renv::status()`, and `renv::snapshot()`.
-Also check:
-- Whether renv is active in the separate R sessions that Positron uses
-  for Quarto inline output (`quarto.inlineOutput.enabled`, see bonus/quarto.qmd),
-  which start in the document's folder rather than the project's top-level folder.
-- Whether `renv::init()` asks any questions for a project with Bioconductor packages.
-
-- https://www.youtube.com/watch?v=l01u7Ue9pIQ&list=PL9HYL-VRX0oTixlfDPCS5RW_F1pccERRe&index=13
-- https://github.com/shannonpileggi/practical-renv
-- https://a2-ai.github.io/rv-docs/intro/getting-started/
----->
-
 ## Introduction
 
 ### Overview
 
-In [w14a](../week14/w14a_quarto.qmd#record-r-and-package-versions-at-the-end),
-you saw how `sessionInfo()` **records** which versions of R and R packages you used.
-That is useful information,
-but it doesn't help you or anyone else **get** those versions back.
-
-So far, you have installed all R packages in a single **personal library**:
-a folder in your Home directory that is shared by all your R projects.
-This works fine most of the time,
-but has some downsides:
-
-- When you update a package for one project,
-  it is updated for all your projects,
-  and code in another project may stop working.
-- If someone else (or you, on another computer or a year from now)
-  wants to rerun your code,
-  they will install the latest versions of all packages,
-  which may give different results or errors.
-
-**renv** solves these problems by giving each project its own package library,
-and by recording the exact package versions in a file that you commit to Git.
-It is the R counterpart of the Conda environments and containers
-that you have used for command-line software
-(see [w6b](../week06/w6b_software.qmd) and the [Conda bonus page](conda.qmd)).
+The [**renv** {{< fa external-link >}}](https://rstudio.github.io/renv/){target="_blank"}
+R package gives each of your projects its own R package library,
+and records the exact package versions so that you and others can reinstall them later.
+It has the same goal as the [containers](/week06/w6b_software.qmd)
+that you have used for command-line software:
+running your code with the same software versions, now and later.
+(If you did the optional self-study page on [Conda](/bonus/conda.qmd),
+renv works much like Conda environments, but for R packages.)
 
 ### Learning goals
 
@@ -81,9 +52,29 @@ On this page, you will learn:
 - Which renv files to commit to Git
 - How to use renv with Quarto, `Rscript`, and Slurm batch jobs
 
-## How renv works
+## Why use renv, and how it works
 
-renv adds three things to a project:
+### The problem with a single package library
+
+So far, you have installed all R packages in their default location,
+which is in a single **personal library**:
+a folder in your Home directory that is shared by all your R projects.
+This works fine most of the time, but has some downsides:
+
+- When you update a package while working on one project,
+  it is updated for **all your projects**.
+  In some cases, this can break code in another project.
+- If someone else (or you, on another computer or a year from now)
+  wants to rerun your code,
+  they are likely to install the **latest versions** of all packages,
+  which may give different results or errors.
+  (The [`sessionInfo()` output](../week14/w14a_quarto.qmd#record-r-and-package-versions-at-the-end)
+  you saw in week 14 does list which versions you used,
+  but installing each of those specific versions by hand would be tedious.)
+
+### What renv adds to a project
+
+renv solves these problems by adding three things to a project:
 
 - A **project library** (`renv/library/`):
   a folder with the R packages for this project only.
@@ -96,11 +87,23 @@ renv adds three things to a project:
   You'll learn more about what this means for running your code
   [below](#running-code-in-a-renv-project).
 
+
+::: callout-tip
+#### Wouldn't this use a lot of disk space and time?
 Installing the same packages again for each project would be slow
 and take a lot of disk space.
 Instead, renv keeps a **package cache** in your Home directory,
 installs each package version only once,
 and adds links to the cache in each project library.
+:::
+
+### Installing renv
+
+Run this in the R console to install renv:
+
+```r
+install.packages("renv")
+```
 
 ## Setting up renv in a project
 
@@ -119,66 +122,262 @@ before you (optionally) use it in your Final Project.
    You need to do this,
    because renv only works when R starts in the project's top-level folder.
 
-3. Create a Quarto document `analysis.qmd` with a code chunk that loads two packages:
+3. Create a Quarto document `analysis.qmd` with a YAML header
+   and a code chunk that loads two packages:
 
-   ```r
+   ````{.markdown .file filename="analysis.qmd"}
+   ---
+   title: "renv practice"
+   format: html
+   ---
+
+   ```{{r}}
    library(ggplot2)
    library(dplyr)
    ```
+   ````
 
 ### Initializing renv
 
-To set up renv in your project, run in the R console:
+To set up renv in your project, you'll run `renv::init()` in the R console.
+The `renv::` prefix tells R to use the `init()` function from the renv package,
+without loading the package with `library()` first.
+This is the usual way to run renv functions,
+because they are not part of your analysis code:
+you only run them in the console to manage your project.
+
+`renv::init()` does the following:
+
+- It scans your code for the packages you use, such as those loaded with `library()`.
+- It adds these packages, and the packages they depend on, to the project library.
+  Packages that are already installed in your personal library are linked
+  rather than downloaded again, so this should be fairly quick.
+- It writes the lockfile, creates the `.Rprofile` file,
+  and activates renv so that R uses the project library.
+
+Let's run it.
+Because this is your first time using renv,
+it starts with a welcome message and asks you to confirm that you want to proceed:
 
 ```r
 renv::init()
 ```
+```r-out
+renv: Project Environments for R
 
-<!---- TODO: If renv isn't installed in the personal library at OSC, add `install.packages("renv")` first. ---->
+Welcome to renv! It looks like this is your first time using renv.
+This is a one-time message, briefly describing some of renv's functionality.
 
-`renv::init()` does the following:
+# [...output truncated...]
 
-- It scans your code for the packages you use,
-  such as those loaded with `library()`.
-- It adds these packages, and the packages they depend on, to the project library.
-  Packages that are already installed in your personal library are linked
-  rather than downloaded again,
-  so this should be fairly quick.
-- It writes the lockfile,
-  creates the `.Rprofile` file,
-  and restarts R so that R uses the project library.
+Finally, renv maintains a local cache of data on the filesystem, located at:
 
-Take a look at the files that were created:
+  - "~/.cache/R/renv"
 
-```bash
-ls -a
+# [...output truncated...]
+Do you want to proceed? [y/N]:
 ```
 
-Besides `analysis.qmd`, you should see `.Rprofile`, `renv.lock`, and `renv/`.
-`renv.lock` is a text file in JSON format ---
-open it to see what it records.
+Among other things,
+this message tells you where renv will keep its package cache:
+in a folder `.cache/R/renv` in your Home directory.
 
-::: {.callout-tip appearance="simple"}
-#### Is renv active?
-When R starts in a renv project,
-it prints a message like `- Project '/fs/ess/...' loaded. [renv 1.3.1]`.
-You can also run `.libPaths()`:
-when renv is active, the first folder is inside the project's `renv` folder.
-:::
+After typing `y` and pressing Enter,
+renv sets up the project library and lockfile,
+and prints something like this:
+
+```r-out-solo
+- "~/.cache/R/renv" has been created.
+- Linking packages into the project library ... [46/46] Done!
+The following package(s) will be updated in the lockfile:
+
+# CRAN -----------------------------------------------------------------------
+- base64enc      [* -> 0.1-6]
+- bslib          [* -> 0.12.0]
+- cachem         [* -> 1.1.0]
+- cpp11          [* -> 0.5.5]
+- digest         [* -> 0.6.39]
+- dplyr          [* -> 1.2.1]
+# [...output truncated...]
+- ggplot2        [* -> 4.0.3]
+# [...output truncated...]
+- knitr          [* -> 1.52]
+# [...output truncated...]
+- rmarkdown      [* -> 2.32]
+# [...output truncated...]
+
+# RSPM -----------------------------------------------------------------------
+- cli            [* -> 3.6.6]
+- RColorBrewer   [* -> 1.1-3]
+- renv           [* -> 1.3.1]
+
+The version of R recorded in the lockfile will be updated:
+- R              [* -> 4.6.1]
+
+- Lockfile written to "/fs/ess/PAS3493/people/jelmer/renv-practice/renv.lock".
+- renv activated -- please restart the R session.
+```
+
+Here's what this output tells you:
+
+- **"Linking packages"**:
+  All packages were already installed in your personal library,
+  so renv only had to link them into the project library
+  (via the package cache) instead of downloading them.
+- **The package list**:
+  Besides _ggplot2_ and _dplyr_,
+  this includes all the packages they depend on,
+  as well as _knitr_ and _rmarkdown_,
+  which are needed to render your Quarto document.
+  For example, `dplyr [* -> 1.2.1]` means that _dplyr_ was not yet in the lockfile (`*`),
+  and is now recorded with version 1.2.1.
+- **The "CRAN" and "RSPM" headers**
+  show where each package was installed from.
+  RSPM (Posit Package Manager) is a mirror of CRAN.
+- **The R version** is recorded too.
+- **The last line**: ***Restart R*** as asked,
+  for example with the circular-arrow button at the top of the Console.
+
+In the Positron file explorer, you should now see the new files that renv created:
+an `renv` folder, `.Rprofile`, and `renv.lock`.
+`renv.lock` is a text file in JSON format --- you can open it to see what it records.
+
+<details><summary>{{< fa file-lines >}} &nbsp; _Click to see part of the contents of the lockfile_</summary>
+
+```{.json .file filename="renv.lock (excerpt)"}
+{
+  "R": {
+    "Version": "4.6.1",
+    "Repositories": [
+      {
+        "Name": "CRAN",
+        "URL": "https://packagemanager.posit.co/cran/latest"
+      }
+    ]
+  },
+  "Packages": {
+    "R6": {
+      "Package": "R6",
+      "Version": "2.6.1",
+      "Source": "Repository",
+      "Title": "Encapsulated Classes with Reference Semantics",
+      "Authors@R": "c( person(\"Winston\", \"Chang\", , \"winston@posit.co\", role = c(\"aut\", \"cre\")), person(\"Posit Software, PBC\", role = c(\"cph\", \"fnd\")) )",
+      "Description": "Creates classes with reference semantics, similar to R's built-in reference classes. Compared to reference classes, R6 classes are simpler and lighter-weight, and they are not built on S4 classes so they do not require the methods package. These classes allow public and private members, and they support inheritance, even when the classes are defined in different packages.",
+      "License": "MIT + file LICENSE",
+      "URL": "https://r6.r-lib.org, https://github.com/r-lib/R6",
+      "BugReports": "https://github.com/r-lib/R6/issues",
+      "Depends": [
+        "R (>= 3.6)"
+      ],
+      "Suggests": [
+        "lobstr",
+        "testthat (>= 3.0.0)"
+      ],
+      "Config/Needs/website": "tidyverse/tidytemplate, ggplot2, microbenchmark, scales",
+      "Config/testthat/edition": "3",
+      "Encoding": "UTF-8",
+      "RoxygenNote": "7.3.2",
+      "NeedsCompilation": "no",
+      "Author": "Winston Chang [aut, cre], Posit Software, PBC [cph, fnd]",
+      "Maintainer": "Winston Chang <winston@posit.co>",
+      "Repository": "CRAN"
+    },
+    "RColorBrewer": {
+      "Package": "RColorBrewer",
+      "Version": "1.1-3",
+      "Source": "Repository",
+      "Date": "2022-04-03",
+      "Title": "ColorBrewer Palettes",
+      "Authors@R": "c(person(given = \"Erich\", family = \"Neuwirth\", role = c(\"aut\", \"cre\"), email = \"erich.neuwirth@univie.ac.at\"))",
+      "Author": "Erich Neuwirth [aut, cre]",
+      "Maintainer": "Erich Neuwirth <erich.neuwirth@univie.ac.at>",
+      "Depends": [
+        "R (>= 2.0.0)"
+      ],
+      "Description": "Provides color schemes for maps (and other graphics) designed by Cynthia Brewer as described at http://colorbrewer2.org.",
+      "License": "Apache License 2.0",
+      "NeedsCompilation": "no",
+      "Repository": "RSPM",
+      "Encoding": "UTF-8"
+    },
+```
+
+</details>
 
 ## Recording and restoring package versions
 
 ### Installing packages and taking a snapshot
 
-In a renv project, you install packages as usual,
-with `install.packages()` or `renv::install()`,
-but they go into the project library.
-Install the _janitor_ package,
-and add `library(janitor)` to your Quarto document:
+From now on, you can install packages as usual with `install.packages()`,
+and they will automatically go into the project library instead of your personal library
+due to the `.Rprofile` file that renv created.
+
+For example, install the _janitor_ package by running this in the console:
 
 ```r
 install.packages("janitor")
 ```
+```r-out
+- Querying repositories for available source packages ... Done!
+The following package(s) will be installed:
+- hms        [1.1.4]
+- janitor    [2.2.1]
+- lubridate  [1.9.5]
+- purrr      [1.2.2]
+- snakecase  [0.11.1]
+- stringi    [1.8.9]
+- stringr    [1.6.0]
+- tidyr      [1.3.2]
+- timechange [0.4.0]
+These packages will be installed into "/fs/ess/PAS3493/people/jelmer/renv-practice/renv/library/linux-rhel-9.6/R-4.6/x86_64-pc-linux-gnu".
+
+Do you want to proceed? [Y/n]:
+```
+
+renv lists the packages that it will install, including dependencies,
+and **asks for confirmation**.
+In a renv project, you will get this question every time you install a package[^skip-prompt].
+Since the default answer is "yes" (the capital `Y`),
+you can just press Enter:
+
+```r-out-solo
+# Downloading packages -------------------------------------------------------
+✔ snakecase 0.11.1                         [162 kB in 0.24s]
+✔ stringr 1.6.0                            [339 kB in 0.24s]
+✔ janitor 2.2.1                            [321 kB in 0.24s]
+✔ purrr 1.2.2                              [541 kB in 0.25s]
+✔ tidyr 1.3.2                              [1.2 MB in 0.25s]
+✔ stringi 1.8.9                            [3.4 MB in 0.26s]
+✔ lubridate 1.9.5                          [990 kB in 0.26s]
+✔ timechange 0.4.0                         [178 kB in 0.37s]
+✔ hms 1.1.4                                [105 kB in 0.45s]
+Successfully downloaded 9 packages in 1 second.
+
+# Installing packages --------------------------------------------------------
+✔ hms 1.1.4                                [installed binary]
+✔ purrr 1.2.2                              [installed binary]
+✔ stringi 1.8.9                            [installed binary]
+✔ timechange 0.4.0                         [installed binary]
+✔ stringr 1.6.0                            [installed binary]
+✔ lubridate 1.9.5                          [installed binary]
+✔ snakecase 0.11.1                         [installed binary]
+✔ tidyr 1.3.2                              [installed binary]
+✔ janitor 2.2.1                            [installed binary]
+Successfully installed 9 packages in 13 seconds.
+```
+
+[^skip-prompt]: You can skip this question by installing with `renv::install()`
+    and `prompt = FALSE` --- see the box about `renv::install()` at the end of this section.
+
+Then, add `library(janitor)` to the code chunk in your Quarto document:
+
+````{.markdown .file filename="analysis.qmd (excerpt)"}
+```{{r}}
+library(ggplot2)
+library(dplyr)
+library(janitor)
+```
+````
 
 Installing a package does _not_ update the lockfile.
 To see the difference between your project library and the lockfile, run:
@@ -186,20 +385,67 @@ To see the difference between your project library and the lockfile, run:
 ```r
 renv::status()
 ```
+```r-out
+The following package(s) are in an inconsistent state:
 
-This should report that _janitor_ is used and installed, but not recorded in the lockfile.
-To update the lockfile, take a **snapshot**:
+ package    installed recorded used
+ hms        y         n        y
+ janitor    y         n        y
+ lubridate  y         n        y
+ purrr      y         n        y
+ snakecase  y         n        y
+ stringi    y         n        y
+ stringr    y         n        y
+ tidyr      y         n        y
+ timechange y         n        y
+
+See `?renv::status` for advice on resolving these issues.
+```
+
+_janitor_ and the packages it depends on are installed (`installed`)
+and used by your code (`used`),
+but not yet recorded in the lockfile (`recorded`).
+To update the lockfile, take a **snapshot**
+(again, confirm by pressing Enter):
 
 ```r
 renv::snapshot()
 ```
+```r-out
+The following package(s) will be updated in the lockfile:
+
+# CRAN -----------------------------------------------------------------------
+- hms          [* -> 1.1.4]
+- janitor      [* -> 2.2.1]
+- lubridate    [* -> 1.9.5]
+- purrr        [* -> 1.2.2]
+- snakecase    [* -> 0.11.1]
+- stringi      [* -> 1.8.9]
+- stringr      [* -> 1.6.0]
+- tidyr        [* -> 1.3.2]
+- timechange   [* -> 0.4.0]
+
+Do you want to proceed? [Y/n]:
+
+- Lockfile written to "/fs/ess/PAS3493/people/jelmer/renv-practice/renv.lock".
+```
+
+Now, `renv::status()` reports that everything is in order:
+
+```r
+renv::status()
+```
+```r-out
+No issues found -- the project is in a consistent state.
+```
 
 <details class="details-quiz">
-<summary>What would happen if you took a snapshot after installing janitor, but without adding `library(janitor)` to your code?</summary>
+<summary>What if you took a snapshot after installing janitor, but without adding `library(janitor)` to your code?</summary>
 
 By default, `renv::snapshot()` only records packages that your code uses
 (and the packages they depend on).
 So, _janitor_ would not be recorded in the lockfile.
+
 That's usually what you want:
 a package that you tried out but don't use doesn't need to be installed
 by anyone who reruns your code.
@@ -210,53 +456,112 @@ A good routine is to run `renv::status()` and `renv::snapshot()`
 whenever you have started using a new package,
 and before you commit your code.
 
+::: {.callout-note collapse="true"}
+#### Installing Bioconductor packages _(Click to expand)_
+You also install Bioconductor packages as usual, with `BiocManager::install()`.
+But first, you need to install _BiocManager_ itself into the project library.
+(Packages like _ggplot2_ were added to the project library by `renv::init()`
+because your code loads them,
+but your code doesn't use _BiocManager_.)
+
+```r
+install.packages("BiocManager")
+```
+
+```r
+BiocManager::install("DESeq2")
+```
+
+When you take a snapshot, the lockfile then also records the Bioconductor version.
+:::
+
+::: {.callout-note collapse="true"}
+#### The `renv::install()` function _(Click to expand)_
+renv also has its own installation function, `renv::install()`.
+(In fact, in a renv project, `install.packages()` calls `renv::install()` behind the scenes.)
+
+This function is especially useful in the following situations:
+
+- To install without being asked for confirmation, using `prompt = FALSE`:
+
+  ```r
+  renv::install("janitor", prompt = FALSE)
+  ```
+
+- To install a package from **GitHub**, using the format `<username>/<repository>`.
+  For example, to install the development version of _ggplot2_:
+
+  ```r
+  renv::install("tidyverse/ggplot2")
+  ```
+
+  (Outside of renv, you would need an additional package like _remotes_ for this.)
+
+- To install a **specific version** of a package,
+  for example when a newer version broke your code:
+
+  ```r
+  renv::install("dplyr@1.1.4")
+  ```
+
+As with `install.packages()`,
+take a snapshot afterwards to record the package in the lockfile.
+:::
+
 ### Updating packages and going back
 
-To update the packages in your project library, use:
+Packages that you install stay at the same version until you update them.
+New versions of packages are released regularly,
+and at some point you may want to switch to them, as they may fix bugs or add features.
+
+`renv::update()` checks whether newer versions are available
+for the packages in your project library, and installs them:
 
 ```r
 renv::update()
 ```
 
-If everything still works, take a snapshot to record the new versions.
+This **only** affects the current project, and not other projects or your personal library.
+
+After updating, rerun your code:
+if everything still works, take a snapshot to record the new versions.
 If something broke, you can go back to the versions in the lockfile:
 
 ```r
 renv::restore()
 ```
 
-### Bioconductor packages
-
-renv can also install Bioconductor packages,
-using a `bioc::` prefix:
-
-```r
-renv::install("bioc::DESeq2")
-```
-
-The lockfile then also records the Bioconductor version.
-(Packages installed with `BiocManager::install()` are recorded too.)
-
 ## renv and Git
 
-Commit these renv files to your Git repository:
+When working with renv, **commit** these renv files to your Git repository:
 
 - `renv.lock`
 - `.Rprofile`
 - `renv/activate.R`
 - `renv/settings.json`
 
-Don't commit the project library itself.
-You don't need to add anything to your `.gitignore` for this:
-renv creates a `renv/.gitignore` file that excludes the library and other local files.
+**Don't** commit the project library itself.
+To avoid this, you don't need to add anything to your `.gitignore`,
+because renv creates a `renv/.gitignore` file that excludes it.
+You can check this:
 
-::: {.callout-tip appearance="simple"}
-When you take a new snapshot,
-commit the updated `renv.lock` along with the code that uses the new packages.
-This way, your Git history records which package versions belonged to which version of your code.
-:::
+```bash
+cat renv/.gitignore
+```
+```bash-out
+library/
+local/
+cellar/
+lock/
+python/
+sandbox/
+staging/
+```
 
-### Rerunning someone else's renv project
+<hr style="height:1pt; visibility:hidden;" />
+
+::: {.callout-tip collapse="true"}
+#### Rerunning someone else's renv project _(Click to expand)_
 
 To rerun a project that uses renv, for example one that you cloned from GitHub:
 
@@ -272,19 +577,32 @@ renv records the R version in the lockfile, but it doesn't install R itself.
 If your R version is different, renv prints a warning.
 At OSC, you can see the available R versions with `module spider R`,
 and it's a good idea to mention the R module you used in your project's README.
+:::
 
 ## Running code in a renv project
 
 renv is only active when R starts in the project's top-level folder,
 because that's where the `.Rprofile` file is.
-Otherwise, R silently uses your personal library instead,
-so your code may still run, but with different package versions.
+Otherwise, R will use your personal library instead, so your code may still run,
+but with different package versions --- and you may not even notice that.
+
+::: {.callout-tip}
+#### How do you know whether renv is active?
+When R starts in a renv project, it prints a message --- in this case:
+
+```r-out-solo
+- Project '/fs/ess/PAS3493/people/jelmer/renv-practice' loaded. [renv 1.3.1]
+```
+
+If you don't see this message, R is using your personal library.
+:::
+
 Here's what that means in practice:
 
 - **In Positron**, open the project's top-level folder,
   not a folder above it like your personal dir.
 - **In the terminal**, run `quarto render` and `Rscript` from the project's top-level folder,
-  also when the file you're running is in a subfolder:
+  even when the file you're running is in a subfolder:
 
   ```bash
   quarto render scripts/analysis.qmd
@@ -292,31 +610,41 @@ Here's what that means in practice:
 
 - **In Slurm batch jobs**, a job starts in the folder that you submitted it from,
   so submit from the project's top-level folder.
-  The `render.sh` script from the
-  [R bonus page](r.qmd#rendering-a-quarto-document-in-a-batch-job)
+  The `run_rscript.sh` script from the
+  [R bonus page](r.qmd#running-an-r-script-with-rscript)
   then works without changes:
 
   ```bash
-  sbatch scripts/render.sh scripts/analysis.qmd
+  sbatch scripts/run_rscript.sh scripts/run_deseq.R
   ```
 
-## Using renv in your Final Project
+<details class="details-quiz">
+<summary>In your renv project, you run `cd scripts` and then `Rscript run_deseq.R`. Which package versions will R use?</summary>
 
-Using renv in your Final Project is **optional** ---
-as the [rubric](../FP/FP4.qmd) says,
-R packages can simply be installed as we did in class.
+Those in your personal library,
+because R started in `scripts/`, where there is no `.Rprofile` file.
+(You'd also see that R didn't print the "Project ... loaded" message.)
+If a package isn't in your personal library,
+the script fails with an error like `there is no package called 'DESeq2'`.
+
+</details>
+
+<hr style="height:1pt; visibility:hidden;" />
+
+::: callout-note
+#### Using renv in your Final Project
+
+Using renv in your Final Project is **optional**.
 If you want to use renv:
 
 1. Open your `FP` folder in Positron.
-2. Run `renv::init()`, check the lockfile, and commit the renv files.
-3. In your README, mention that the project uses renv,
-   and that `renv::restore()` installs the packages.
+2. Run `renv::init()` and restart R.
+3. Render your Quarto document(s) to check that everything still works.
+4. Commit the renv files.
+5. In your README, mention that the project uses renv,
+   that `renv::restore()` installs the packages,
+   and which R module you used.
 
-## Further resources
+:::
 
-- The [renv website {{< fa external-link >}}](https://rstudio.github.io/renv/){target="_blank"},
-  including an [introduction {{< fa external-link >}}](https://rstudio.github.io/renv/articles/renv.html){target="_blank"}
-- [Practical renv {{< fa external-link >}}](https://github.com/shannonpileggi/practical-renv){target="_blank"} ---
-  A workshop with exercises by Shannon Pileggi.
-- [rv {{< fa external-link >}}](https://a2-ai.github.io/rv-docs/intro/getting-started/){target="_blank"} ---
-  A newer alternative to renv, in which you list your packages in a configuration file.
+<hr style="height:1pt; visibility:hidden;" />

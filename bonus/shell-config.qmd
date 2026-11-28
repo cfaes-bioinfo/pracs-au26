@@ -40,16 +40,18 @@ language:
 This page covers how the shell finds the programs you run (the `$PATH`),
 and how you can make lasting changes to your shell's settings
 using configuration files like `~/.bashrc`.
+
 Understanding the `$PATH` helps you make sense of `command not found` errors,
 and of which version of a program runs when several are installed.
-And with a few lines in your `~/.bashrc`,
-you can make your shell more convenient to work in,
+And you can make the shell more convenient to work in by adding some lines in
+your `~/.bashrc`,
 e.g. with shortcuts for commands you use often and a more informative prompt.
 
 ### Setting up
 
 To run the commands on this page yourself, start a VS Code session at
-[https://ondemand.osc.edu {{< fa external-link >}}](https://ondemand.osc.edu){target="_blank"} in `/fs/ess/PAS3493/people/$USER`.
+[https://ondemand.osc.edu {{< fa external-link >}}](https://ondemand.osc.edu){target="_blank"}
+in `/fs/ess/PAS3493/people/$USER`.
 
 ## `$PATH`: where the shell looks for programs
 
@@ -57,7 +59,7 @@ To run the commands on this page yourself, start a VS Code session at
 
 `$PATH` is an environment variable like `$HOME` and `$USER`,
 which you learned about in [week 3](../week03/w3a_shell-basics.qmd).
-It contains a list of directories,
+It contains a **list of directories**,
 and whenever you type the name of a program,
 the shell searches these directories for an executable file with that name.
 This is why you can run programs without specifying the full path to their executable.
@@ -74,17 +76,15 @@ which git
 
 To check which directories are in your `$PATH`, you can simply `echo` it:
 
-<!-- TODO: regenerate this output and the numbered one below on Cardinal (current output is from the old Owens/Pitzer setup), then update the line numbers in the callout below -->
-
 ```bash
 echo $PATH
 ```
 ```bash-out
-/apps/xalt/xalt/bin:/opt/mvapich2/intel/19.0/2.3.3/bin:/apps/gnu/8.4.0/bin:/opt/intel/19.0.5/itac_latest/bin:/opt/intel/19.0.5/advisor/bin64:/opt/intel/19.0.5/vtune_amplifier/bin64:/opt/intel/19.0.5/inspector_2019/bin64:/opt/intel/19.0.5/compilers_and_libraries_2019/linux/bin/intel64:/apps/software_usage:/usr/lib64/qt-3.3/bin:/opt/osc/bin:/opt/moab/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/opt/ibutils/bin:/opt/ddn/ime/bin:/opt/puppetlabs/bin
+/apps/spack/0.21/pitzer/linux-rhel9-skylake/mvapich/gcc/12.3.0/4.1-axksxzd/bin:/apps/spack/0.21/pitzer/linux-rhel9-skylake/gcc/gcc/11.4.1/12.3.0-3kyf2vj/bin:/opt/osc/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/opt/mellanox/doca/tools:/opt/puppetlabs/bin
 ```
 
 That output is hard to read,
-because the directories are separated by colons `:`.
+because it's all on one line where the directories are separated by colons `:`.
 Let's make it a bit more readable by replacing the colons with newlines
 (`tr ":" "\n"`), and numbering the lines (`nl`):
 
@@ -92,45 +92,35 @@ Let's make it a bit more readable by replacing the colons with newlines
 echo $PATH | tr ":" "\n" | nl
 ```
 ```bash-out
-     1  /apps/xalt/xalt/bin
-     2  /opt/mvapich2/intel/19.0/2.3.3/bin
-     3  /apps/gnu/8.4.0/bin
-     4  /opt/intel/19.0.5/itac_latest/bin
-     5  /opt/intel/19.0.5/advisor/bin64
-     6  /opt/intel/19.0.5/vtune_amplifier/bin64
-     7  /opt/intel/19.0.5/inspector_2019/bin64
-     8  /opt/intel/19.0.5/compilers_and_libraries_2019/linux/bin/intel64
-     9  /apps/software_usage
-    10  /usr/lib64/qt-3.3/bin
-    11  /opt/osc/bin
-    12  /opt/moab/bin
-    13  /usr/local/bin
-    14  /usr/bin
-    15  /usr/local/sbin
-    16  /usr/sbin
-    17  /opt/ibutils/bin
-    18  /opt/ddn/ime/bin
-    19  /opt/puppetlabs/bin
+     1  /apps/spack/0.21/pitzer/linux-rhel9-skylake/mvapich/gcc/12.3.0/4.1-axksxzd/bin
+     2  /apps/spack/0.21/pitzer/linux-rhel9-skylake/gcc/gcc/11.4.1/12.3.0-3kyf2vj/bin
+     3  /opt/osc/bin
+     4  /usr/local/bin
+     5  /usr/bin
+     6  /usr/local/sbin
+     7  /usr/sbin
+     8  /opt/mellanox/doca/tools
+     9  /opt/puppetlabs/bin
 ```
 
-The order of the directories matters:
-the shell searches them from first to last,
-and runs the **first** matching executable that it finds.
+If a program is in more than one of these directories,
+the shell will use the **first** one it finds
+(that is, the one in the directory that comes first in the `$PATH`).
 
-::: {.callout-note}
-#### Where do the directories in your `$PATH` come from?
+::: {.callout-note collapse="true"}
+#### Where do the directories in your `$PATH` come from? _(Click to expand)_
 
 You never set any of these directories yourself, so where do they come from?
 They were added by different sources when your shell started:
 
 - **Standard Unix directories** like `/usr/bin` and `/usr/local/bin`
-  (lines 13–16) are part of the default `$PATH` on any Linux system,
+  (lines 4–7) are part of the default `$PATH` on any Linux system,
   and contain basic commands like `ls` and `git`.
 - **System-wide configuration files** that OSC has set up
   (in `/etc/`, which run for every user when their shell starts)
-  add OSC-specific directories like `/opt/osc/bin` (line 11).
+  add OSC-specific directories like `/opt/osc/bin` (line 3).
 - **Modules that OSC loads by default** add the directories at the start
-  (lines 1–8), like those for the Intel compilers.
+  (lines 1–2), like the one for the GCC compiler.
   You can see which modules are currently loaded with `module list`.
 - **Your own configuration files** like `~/.bashrc` can add directories as well
   (more on these [below](#shell-configuration-files)).
@@ -145,13 +135,11 @@ it adds the directory with FastQC's executable to the start of your `$PATH`.
 
 Before loading the module, `which fastqc` shows that the shell cannot find it:
 
-<!-- TODO: regenerate on Cardinal; the $PATH in this output should match the `echo $PATH` output above (no personal micromamba/software/Quarto dirs) -->
-
 ```bash
 which fastqc
 ```
 ```bash-out
-/usr/bin/which: no fastqc in (/users/PAS0471/jelmer/micromamba/condabin:/apps/xalt/xalt/bin:/opt/mvapich2/intel/19.0/2.3.3/bin:/apps/gnu/8.4.0/bin:/opt/intel/19.0.5/itac_latest/bin:/opt/intel/19.0.5/advisor/bin64:/opt/intel/19.0.5/vtune_amplifier/bin64:/opt/intel/19.0.5/inspector_2019/bin64:/opt/intel/19.0.5/compilers_and_libraries_2019/linux/bin/intel64:/apps/software_usage:/usr/lib64/qt-3.3/bin:/opt/osc/bin:/opt/moab/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/opt/ibutils/bin:/opt/ddn/ime/bin:/opt/puppetlabs/bin:/users/PAS0471/jelmer/software/bin/:/users/PAS0471/jelmer/.local/bin:/users/PAS0471/jelmer/software/quarto/quarto-1.10.15/bin)
+/usr/bin/which: no fastqc in (/apps/spack/0.21/pitzer/linux-rhel9-skylake/mvapich/gcc/12.3.0/4.1-axksxzd/bin:/apps/spack/0.21/pitzer/linux-rhel9-skylake/gcc/gcc/11.4.1/12.3.0-3kyf2vj/bin:/opt/osc/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/opt/mellanox/doca/tools:/opt/puppetlabs/bin)
 ```
 
 After loading the module, `which fastqc` shows the path to the executable:
@@ -161,20 +149,10 @@ module load fastqc/0.12.1
 which fastqc
 ```
 ```bash-out
-/apps/spack/0.21/cardinal/linux-rhel9-sapphirerapids/fastqc/gcc/11.3.1/0.12.1-ct5vuye/bin/fastqc
+/apps/spack/0.21/pitzer/linux-rhel9-skylake/fastqc/gcc/11.4.1/0.12.1-w64sr5i/bin/fastqc
 ```
 
 (Activating a [Conda environment](conda.qmd) works the same way.)
-
-<details class="details-quiz">
-<summary>Say you have your own, older `fastqc` in `~/software/bin`, and your `~/.bashrc` adds that dir to the _start_ of your `$PATH`. If you then run `module load fastqc/0.12.1`, which `fastqc` will run?</summary>
-
-The module's version.
-Your `~/.bashrc` added your dir to the start of the `$PATH` when the shell started,
-but `module load` runs later and adds its own dir in front of that.
-When in doubt, `which fastqc` tells you which one will run.
-
-</details>
 
 ### Changing your `$PATH`
 
@@ -194,8 +172,11 @@ this change only affects your **current shell session**.
 To make it permanent, you'll need to add the line to a configuration file
 --- see [below](#shell-configuration-files).
 
-::: {.callout-note}
-#### Some notes on the above commands
+Some notes on the above commands:
+
+- Don't forget the `$PATH` part! If you were to run `PATH="$HOME/software/bin"`,
+  the shell would no longer find basic commands like `ls`.
+  If this happens, simply open a new terminal to start over.
 
 - `export` makes a variable available to programs that you run from your shell.
   `$PATH` is already exported, so `export` is not strictly needed here,
@@ -204,15 +185,20 @@ To make it permanent, you'll need to add the line to a configuration file
 - We use `$HOME` rather than `~` because the shell does not expand `~`
   inside double quotes.
 
-- Don't forget the `$PATH` part! If you were to run `PATH="$HOME/software/bin"`,
-  the shell would no longer find basic commands like `ls`.
-  If this happens, simply open a new terminal to start over.
-:::
+<details class="details-quiz">
+<summary>Say you have your own, older fastqc in `~/software/bin`, and have added it to the start of the `$PATH`. If you then run `module load fastqc/0.12.1`, which fastqc will run?</summary>
+
+The module's version.
+You added your dir to the start of the `$PATH` earlier,
+but `module load` runs later and adds its own dir in front of that.
+When in doubt, `which fastqc` tells you which one will run.
+
+</details>
 
 ::: {.callout-tip collapse="true"}
 #### Running your own scripts like any other command _(Click to expand)_
 
-In [w7a](../week07/w7a_scripts1.qmd), you saw that a script in your working dir
+In [week 7](../week07/w7a_scripts1.qmd#run-without-bash), you saw that a script in your working dir
 needs to be run as `./script.sh` when you don't use `bash script.sh`.
 If you put scripts with execute permissions in a directory that is in your `$PATH`,
 you can run them from anywhere just by typing their name, e.g.:
@@ -236,8 +222,9 @@ so that the project is self-contained and others can rerun your analysis.
 
 ### The `~/.bashrc` file
 
-Your Bash shell is configured by hidden text files in your Home dir,
-the most important of which is `~/.bashrc`.
+Your Bash shell is configured by hidden text files in your Home dir:
+these files set things like your `$PATH`, shortcuts for commands, and your prompt.
+The most important of these files is `~/.bashrc`.
 The commands in this file are run every time you start a new shell,
 so it is the place to store settings that you want to keep.
 
@@ -276,10 +263,8 @@ So, you only need to edit your `~/.bashrc`.
 
 ### What to put in your `~/.bashrc`
 
-To see what's currently in your `~/.bashrc`,
-use `cat` or open the file in VS Code:
-
-<!-- TODO: check this output against a current student's default ~/.bashrc (the hard-coded PATH= line uses the old Owens/Pitzer dirs, and the ~/.bash_aliases block may not be an OSC default) -->
+To see what's currently in your `~/.bashrc`, use `cat` (or open the file in VS Code) ---
+it should look something like this:
 
 ```bash
 cat ~/.bashrc
@@ -289,24 +274,22 @@ cat ~/.bashrc
 
 # Source global definitions
 if [ -f /etc/bashrc ]; then
-        . /etc/bashrc
+	. /etc/bashrc
 fi
 
-if [ -f ~/.bash_aliases ]; then
-    . ~/.bash_aliases
-fi
-
-# Path
-PATH=/apps/xalt/xalt/bin:/opt/mvapich2/intel/19.0/2.3.3/bin:/apps/gnu/8.4.0/bin:/opt/intel/19.0.5/itac_latest/bin:/opt/intel/19.0.5/advisor/bin64:/opt/intel/19.0.5/vtune_amplifier/bin64:/opt/intel/19.0.5/inspector_2019/bin64:/opt/intel/19.0.5/compilers_and_libraries_2019/linux/bin/intel64:/apps/software_usage:/usr/lib64/qt-3.3/bin:/opt/osc/bin:/opt/moab/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/opt/ibutils/bin:/opt/ddn/ime/bin:/opt/puppetlabs/bin
+# User specific aliases and functions
 ```
 
 Some things that you can store in this file:
 
-- Changes to your `$PATH`, like the one in the [previous section](#changing-your-path).
+- Changes to your `$PATH`, like the one in the [previous section](#changing-your-path)
+
 - Other **environment variables**, like the `$APPTAINER_CACHEDIR` variable
-  from [week 6](../week06/w6b_software.qmd#the-container-image-cache-storage).
-- **Aliases**: your own shortcuts for commands --- see [below](#aliases).
-- The **look of your prompt**.
+  from [week 6](../week06/w6b_software.qmd#the-container-image-cache-storage)
+
+- **Aliases**: your own shortcuts for commands --- see [below](#aliases)
+
+- The **look of your prompt**
 
 To make a change, open the file in VS Code
 (e.g. with `File` > `Open File...` and typing `~/.bashrc`),
@@ -392,7 +375,7 @@ Two things to watch out for:
 
 ## Aliases
 
-An alias is a custom shortcut for a command.
+An alias is a **custom shortcut** for a command.
 Aliases save typing for commands you run often,
 especially ones with options you always use,
 and can help when you have trouble remembering long or complex commands.
@@ -402,6 +385,11 @@ followed by the alias name, an equals sign, and the full command in quotes:
 
 ```bash
 alias l='ls -lh'
+```
+
+Now, typing `l` will run `ls -lh`:
+
+```bash
 l
 ```
 ```bash-out
@@ -416,9 +404,7 @@ drwxrwx---+ 2 jelmer PAS0471 4.0K Sep 30 14:14 week06
 drwxrwx---+ 4 jelmer PAS0471 4.0K Oct  1 12:09 week07
 ```
 
-From now on, typing `l` will run `ls -lh`.
-
-You can also add further options and arguments when you use an alias:
+When you use an alias, you can still add **further options and arguments**:
 
 ```bash
 # Add the alias
@@ -445,17 +431,20 @@ alias gcm='git commit -m'
 gcm "Add new script"
 ```
 
-To see all aliases that are currently defined, run `alias` without arguments.
-OSC has defined a bunch of aliases for you by default,
-mostly related to coloring the output of commands like `ls` and `grep`:
+To see **all aliases** that are currently defined, run `alias` without arguments.
+You'll see many more aliases than the two you just defined,
+because OSC has defined a bunch of aliases for you by default
+(mostly related to coloring the output of commands like `ls` and `grep`):
 
 ```bash
 alias
 ```
 ```bash-out
+alias ae='apptainer exec'
 alias egrep='egrep --color=auto'
 alias fgrep='fgrep --color=auto'
 alias grep='grep --color=auto'
+alias l='ls -lh'
 alias l.='ls -d .* --color=auto'
 alias ll='ls -l --color=auto'
 alias ls='ls --color=auto'
@@ -468,8 +457,7 @@ alias zfgrep='zfgrep --color=auto'
 alias zgrep='zgrep --color=auto'
 ```
 
-As with changes to your `$PATH`,
-aliases only last for the current shell session,
+As with changes to your `$PATH`, aliases **only** last for the current shell session,
 unless you add them to your `~/.bashrc`:
 
 ```{.bash .file filename="&#126;/.bashrc (excerpt)"}
@@ -515,7 +503,7 @@ Here are some useful ones:
 
 | Code | Meaning                                                    |
 |------|------------------------------------------------------------|
-| `\u` | Your user name                                             |
+| `\u` | Your username                                             |
 | `\h` | The name of the node you are on                            |
 | `\W` | The name of the working dir (without the rest of its path) |
 | `\w` | The full path to the working dir (with `~` for your Home dir) |
@@ -529,8 +517,6 @@ Here are some useful ones:
 
 For example, a potentially useful change is to show the full path to your
 working dir, so you always know exactly where you are:
-
-<!-- TODO: the example prompts below use Pitzer node p0362; update to a Cardinal node name (c0xxx) -->
 
 ```bash
 PS1='[\u@\h \w]\$ '
@@ -551,7 +537,7 @@ $
 ```
 
 You can also add color,
-which makes it easier to spot where the output of one command ends and the next
+which makes it easier to see where the output of one command ends and the next
 command starts.
 For example, to make everything except the `$` bold and blue:
 
@@ -571,7 +557,7 @@ take up no space on screen.
 If you leave them out, the prompt still looks fine,
 but long commands will wrap onto the next line in strange ways.
 
-Finally, you may not care much about seeing your user name and node name
+Finally, you may not care much about seeing your username and node name
 all the time.
 If so, you can leave those out and only show the full path to your working dir.
 In the example below, the path is bold and blue (`1;34`),

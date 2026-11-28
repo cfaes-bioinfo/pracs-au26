@@ -2,7 +2,7 @@
 title: "Week 15 exercises:<br>RNA-seq analysis and Quarto reports"
 pagetitle: "Week 15 exercises"
 date: 2026-11-30
-date-modified: last-modified
+date-modified: 2026-11-27
 author:
   - name: Jelmer Poelstra
     orcid: 0000-0002-3514-7462
@@ -29,12 +29,6 @@ number-sections: false
 --------------------------------------------------------------------------------
 
 <hr style="height:10pt; visibility:hidden;" />
-
-::: callout-warning
-#### This page is still under construction
-:::
-
-<hr style="height:1pt; visibility:hidden;" />
 
 ## Introduction
 
@@ -75,13 +69,14 @@ go over those again.
    Then, add the following chunk to the top of your exercises document,
    which will load the packages and recreate the objects from the lecture that you'll need:
 
-   ```{.r .file filename="week15_exercises.qmd"}
+   ```{.r .file filename="w15_exercises.qmd"}
    # Load packages
    library(DESeq2)
    library(pheatmap)
    library(tidyverse)
 
    # Load the DESeq2 object that you saved in the lecture
+   # This can be done with the readRDS() function:
    dds <- readRDS("results/DE/dds.rds")
 
    # Recreate some other objects from the lecture
@@ -103,11 +98,7 @@ library(DESeq2)
 library(pheatmap)
 library(tidyverse)
 
-# TODO: Replace with a regenerated full-data 'assets/week15/dds.rds'.
-# This older object has the same counts as the lecture's count table,
-# but ERR IDs (ERR10802863 = S63, etc.), so rename the samples:
-dds <- readRDS(here::here("assets/week15/dds_full_but-old.rds"))
-colnames(dds) <- sub("^ERR108028", "S", colnames(dds))
+dds <- readRDS(here::here("assets/week15/dds.rds"))
 meta <- as.data.frame(colData(dds))
 dds_vst <- varianceStabilizingTransformation(dds)
 res_rc24 <- results(
@@ -133,8 +124,8 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
    res_df |> filter(log2FoldChange > 20)
    ```
 
-   (Interestingly, `res_rc24` contains a second gene with a LFC \> 20,
-   which is not in `res_df` because its `pvalue` and `padj` are `NA`:
+   (Interestingly, `res_rc24` contains two more genes with a LFC \> 20,
+   which are not in `res_df` because their `pvalue` and `padj` are `NA`:
 
    ```{r}
    as.data.frame(res_rc24) |> filter(log2FoldChange > 20)
@@ -152,7 +143,7 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
 
    <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
 
-   Here's what the geom_text() layer might look like:
+   Here's what the `geom_text()` layer might look like:
 
    ```{r, eval=FALSE}
    geom_text(data = outlier, aes(label = gene_id)) +
@@ -184,12 +175,21 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
    - The label is centered on the point by default.
      Use the `hjust` argument to right-align the label instead, so that it ends at the point.
 
+   Adding `geom_text()` also changed the legend: do you see how?
+   Remove this with `show.legend = FALSE`.
+
    <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
 
-   Here's what the geom_text() layer might look like:
+   Here's what the `geom_text()` layer might look like:
 
    ```{r, eval=FALSE}
-   geom_text(data = outlier, aes(label = gene_id), vjust = -1, hjust = 1) +
+   geom_text(
+     data = outlier,
+     aes(label = gene_id),
+     vjust = -1,
+     hjust = 1,
+     show.legend = FALSE
+   ) +
    ```
 
    </details>
@@ -201,12 +201,22 @@ In the lecture's volcano plot, one gene stands out with a very high log~2~-fold 
      ggplot(aes(x = log2FoldChange, y = -log10(padj), color = DEG)) +
      geom_point() +
      geom_hline(yintercept = -log10(0.05), linetype = "dashed") +
-     # Add the label a bit above the point (vjust), right-aligned to the point (hjust):
-     geom_text(data = outlier, aes(label = gene_id), vjust = -1, hjust = 1) +
+     # Add the label a bit above the point (vjust), right-aligned to the point (hjust),
+     # and don't add it to the legend (show.legend):
+     geom_text(
+       data = outlier,
+       aes(label = gene_id),
+       vjust = -1,
+       hjust = 1,
+       show.legend = FALSE
+     ) +
      scale_color_manual(values = c("grey60", "firebrick")) +
      labs(title = "relictum vs. control at 24 hpi") +
      theme_bw()
    ```
+
+   `geom_text()` uses the `color = DEG` mapping too,
+   so it added an "a" (a text sample) to the legend.
 
    </details>
 
@@ -260,7 +270,7 @@ starting with the most highly significant DEG.
 
    ```{r}
    focal_gene_counts |>
-     # Treatment along the x-axis, gene counts along the y, color by treatment:
+     # Treatment along the x-axis, gene counts along the y, fill color by treatment:
      ggplot(aes(x = treatment, y = count, fill = treatment)) +
      # Plot separate "facets" with the different time points:
      facet_wrap(vars(time)) +
@@ -295,13 +305,12 @@ starting with the most highly significant DEG.
      theme(legend.position = "none")
    ```
 
-   Wow! It looks like in every single time + treatment combination, all but one (or in one
-   case, two) of the samples have zero expression, but there are several extreme outliers.
+   Wow! Most samples have zero expression,
+   and only five samples, spread across four of the six groups, have high counts.
 
    For our focal comparison at `24hpi` (left panel/facet), comparing `control` vs `relictum`,
-   it looks like the difference between these two groups is solely due to the one outlier
-   in `relictum`. Nevertheless, even the multiple-testing corrected p-value (`padj`) is
-   significant for this gene:
+   the difference between these two groups is solely due to a single `relictum` sample.
+   Nevertheless, even the multiple-testing corrected p-value (`padj`) is significant for this gene:
 
    ```{r}
    as.data.frame(res_rc24) |>
@@ -374,6 +383,10 @@ starting with the most highly significant DEG.
    The difference at 24 hpi is far smaller than for the top two DEGs,
    but it's still highly significant because the variation among replicates is so small.
 
+   Note that the y-axis of this plot doesn't start at zero,
+   which makes the difference look larger than it is.
+   You could add `expand_limits(y = 0)` to make the axis start at zero.
+
    </details>
 
 ## Exercise 3: A customized PCA plot
@@ -420,14 +433,14 @@ DESeq2's `plotPCA()` function by default uses only the 500 genes with the highes
    (different shapes for one variable, and different colors for the other),
    like in Fig. 1 of the paper?
 
-   <details><summary>{{< fa lightbulb >}} _Click here for some hints for PCA plot customization_</summary>
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see some hints for PCA plot customization_</summary>
 
    In the plot we made in the lecture, each combination of
    time point and treatment has a distinct color --- it would be better to use **point
    color** only to distinguish one of the variables, and **point shape** to distinguish the
    other variable (as was also done in the paper's Fig. 1).
 
-   To be able to customize the plot properly, we best build it from scratch ourselves, rather
+   To be able to customize the plot properly, it's best to build it from scratch ourselves, rather
    than using the `plotPCA` function. But then how do we get the input data in the right
    shape?
 
@@ -443,7 +456,7 @@ DESeq2's `plotPCA()` function by default uses only the 500 genes with the highes
    )
    ```
 
-   With that `pca_df` dataframe in hand,
+   With that `pca_df` data frame in hand,
    it will be relatively straightforward to customize the plot using your knowledge
    of ggplot2.
 
@@ -496,12 +509,11 @@ DESeq2's `plotPCA()` function by default uses only the 500 genes with the highes
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    ```{r}
-   # First we need to convert the results table into a regular data frame
-   as.data.frame(res_rc24) |>
-     # Then we only select the rows/genes that are significant
-     filter(padj < 0.05) |>
-     # If we run count() on a logical test, we get the nrs. that are FALSE v. TRUE
-     dplyr::count(log2FoldChange > 0)
+   res_df |>
+     # Only keep the DEGs (rows where the DEG column is TRUE)
+     filter(DEG) |>
+     # If we run count() on a logical test, we get the numbers that are FALSE vs. TRUE
+     count(log2FoldChange > 0)
    ```
 
    </details>
@@ -509,17 +521,14 @@ DESeq2's `plotPCA()` function by default uses only the 500 genes with the highes
 2. The paper's Table 1 also reports the number of DEGs with an **absolute LFC \> 1**.
    Find out how many up- and downregulated DEGs with an absolute LFC \> 1
    we have for the `relictum_24hpi` vs. `control_24hpi` comparison.
-   Note that the `abs()` function returns absolute values, e.g. `abs(-1.5)` returns `1.5`.
+   *(Note that the `abs()` function returns absolute values, e.g. `abs(-1.5)` returns `1.5`.)*
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    ```{r}
-   # First we need to convert the results table into a regular data frame
-   as.data.frame(res_rc24) |>
-     # Then we only select the rows/genes that are significant
-     filter(padj < 0.05, abs(log2FoldChange) > 1) |>
-     # If we run count() on a logical test, we get the nrs. that are FALSE v. TRUE
-     dplyr::count(log2FoldChange > 0)
+   res_df |>
+     filter(DEG, abs(log2FoldChange) > 1) |>
+     count(log2FoldChange > 0)
    ```
 
    </details>
@@ -527,26 +536,25 @@ DESeq2's `plotPCA()` function by default uses only the 500 genes with the highes
 ## Exercise 5: Heatmaps
 
 Rather than plotting expression levels for many individual genes,
-you can create "heatmap" plots to plot dozens or hundreds of genes at once.
+you can create a "heatmap" to plot dozens or hundreds of genes at once.
 
-If you went through the optional [additional plotting with _ggplot2_](/bonus/r-plotting.qmd#viridis-palettes) page,
+If you went through the [bonus page on _ggplot2_](/bonus/r-plotting.qmd#viridis-palettes),
 you saw how to make a simple heatmap with `geom_tile()`.
-But for gene expression heatmaps, you'll usually also want the following features,
-which are hard to add with _ggplot2_:
+But for gene expression heatmaps,
+you'll usually also want some features that are hard to add with _ggplot2_:
 
-- Clustering of genes (and possibly samples),
+- **Clustering** of genes (and possibly samples),
   so genes with similar expression patterns are plotted next to each other
-- Scaling of expression levels for each gene,
+- **Scaling** of expression levels for each gene,
   so genes with very different expression levels can be compared
-- Annotation bars that show the treatment and time point of each sample
+- **Annotation bars** that show the treatment and time point of each sample
 
-Instead, we'll use the `pheatmap()` ("pretty heatmap") function from the _pheatmap_ package,
-which has these features built in,
-and is also used in DESeq2's own documentation.
+You'll use the `pheatmap()` ("pretty heatmap") function from the _pheatmap_ package,
+which has these features built in.
 Unlike _ggplot2_, it takes a matrix as input rather than a long-format data frame.
 
 1. Make a **heatmap of the top-25 most highly significant DEGs**
-   by running the code below.
+   by following the walk-through below.
 
    First, create a vector with the IDs of these genes,
    by sorting the results table by adjusted p-value,
@@ -559,24 +567,31 @@ Unlike _ggplot2_, it takes a matrix as input rather than a long-format data fram
      pull(gene_id)
    ```
 
-   Unlike some of the functions in the lecture, `pheatmap()` can't directly use the DESeq2 object:
-   you have to extract and subset the normalized count matrix,
-   and also pass the metadata to the heatmap function:
+   `pheatmap()` can't directly use the DESeq2 object, so you need to do some data prep:
 
-   ```{r}
-   # We need a normalized count matrix, like for the PCA
-   # We can simply extract the matrix from the normalized dds object we created for the PCA
-   norm_mat <- assay(dds_vst)
+   - You need a matrix with normalized expression levels, like for the PCA.
+     You can extract this from the `dds_vst` object with DESeq2's `assay()` function:
 
-   # In the normalized count matrix, select only the genes of interest
-   # ([rows, columns]: select rows by gene ID, and, by leaving it empty, all columns)
-   norm_mat_sel <- norm_mat[top25_DE, ]
+     ```{r}
+     norm_mat <- assay(dds_vst)
+     ```
 
-   # Sort the metadata
-   meta_sort <- meta |>
-     arrange(treatment, time) |>
-     select(treatment, time)
-   ```
+   - Sort the metadata in the order you want the samples to appear in the heatmap.
+     Here, sort first by treatment, then by time point:
+
+     ```{r}
+     meta_sort <- meta |>
+       arrange(treatment, time) |>
+       select(treatment, time)
+     ```
+
+   - In the normalized count matrix, select only the genes of interest,
+     and put the samples in the same order as in the sorted metadata:
+
+     ```{r}
+     # [rows, columns]: select rows by gene ID, and columns by sample ID
+     norm_mat_sel <- norm_mat[top25_DE, rownames(meta_sort)]
+     ```
 
    Now you can create the plot:
 
@@ -599,11 +614,28 @@ Unlike _ggplot2_, it takes a matrix as input rather than a long-format data fram
      and gene (`row`) level, such that more similar samples and genes will appear closer to
      each other.
      Above, we turned clustering off for samples, to keep them in their by-group order.
+   - `annotation_col` only adds the colored bars above the heatmap:
+     it doesn't change the order of the samples.
+     That's why we sorted the columns of the matrix itself.
 
-2. Make a heatmap with the top-25 **most highly expressed** genes
+2. Which sample group stands out in the heatmap of the top-25 DEGs?
+   Does this match what you saw in the volcano plot?
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   The `relictum` 24 hpi samples:
+   for most of these genes, they have a lower expression level (blue)
+   than all other samples.
+   This matches the volcano plot,
+   where most of the strongest DEGs are in the top left
+   (negative log~2~-fold changes, i.e. lower expression in `relictum_24hpi`).
+
+   </details>
+
+3. Make a heatmap with the top-25 **most highly expressed** genes
    (i.e., genes with the highest mean expression levels across all samples).
 
-   <details><summary>{{< fa lightbulb >}} _Click here for a hint: how to get that top-25_</summary>
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint: how to get that top-25_</summary>
 
    ```{r}
    norm_mat <- assay(dds_vst)
@@ -615,13 +647,9 @@ Unlike _ggplot2_, it takes a matrix as input rather than a long-format data fram
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    ```{r}
-   # In the normalized count matrix, select only the genes of interest
-   norm_mat_sel <- norm_mat[top25_hi, ]
-
-   # Sort the metadata
-   meta_sort <- meta |>
-     arrange(treatment, time) |>
-     select(treatment, time)
+   # Select the genes of interest, and sort the samples like the metadata
+   # (we can reuse 'meta_sort' from above)
+   norm_mat_sel <- norm_mat[top25_hi, rownames(meta_sort)]
 
    # Create the heatmap
    pheatmap(
@@ -644,67 +672,71 @@ your `w15_exercises.qmd` into a nicely formatted report.
    a table of contents, a theme of your choice,
    and `execute` options that hide all warnings and messages in the document.
 
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   ```yaml
+   ---
+   title: "Week 15 exercises"
+   author: "Jane Doe"
+   date: 2026-11-30
+   format:
+     html:
+       embed-resources: true
+       toc: true
+       theme: cosmo
+   execute:
+     warning: false
+     message: false
+   ---
+   ```
+
+   </details>
+
 2. Add a header for each exercise,
    and a sentence or two of Markdown text above or below each plot that describes what it shows.
 
 3. Hide the code (but not the output) of the setup chunk at the top of your document
    with a chunk option.
 
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   ````markdown
+   ```{{r}}
+   #| echo: false
+   library(tidyverse)
+   # [...]
+   ```
+   ````
+
+   </details>
+
 4. Give your volcano plot from Exercise 1 a figure caption and a custom width and height
    (see the [chunk options for figures](/week14/w14a_quarto.qmd#chunk-options-for-plots) from week 14).
+
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   ````markdown
+   ```{{r}}
+   #| fig-cap: "Volcano plot for relictum vs. control at 24 hpi"
+   #| fig-width: 8
+   #| fig-height: 6.5
+   res_df |>
+     ggplot(aes(x = log2FoldChange, y = -log10(padj), color = DEG)) +
+     # [...]
+   ```
+   ````
+
+   </details>
 
 5. In your text, report the number of DEGs for the `relictum_24hpi` vs. `control_24hpi`
    comparison using **inline code**, so the number is computed when you render the document.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-   - The YAML header:
-
-     ```yaml
-     ---
-     title: "Week 15 exercises"
-     author: "Jane Doe"
-     date: 2026-11-30
-     format:
-       html:
-         embed-resources: true
-         toc: true
-         theme: cosmo
-     execute:
-       warning: false
-       message: false
-     ---
-     ```
-
-   - The setup chunk:
-
-     ````markdown
-     ```{{r}}
-     #| echo: false
-     library(tidyverse)
-     # [...]
-     ```
-     ````
-
-   - The volcano plot chunk:
-
-     ````markdown
-     ```{{r}}
-     #| fig-cap: "Volcano plot for relictum vs. control at 24 hpi"
-     #| fig-width: 8
-     #| fig-height: 6.5
-     res_df |>
-       ggplot(aes(x = log2FoldChange, y = -log10(padj), color = DEG)) +
-       # [...]
-     ```
-     ````
-
-   - Inline code to report the number of DEGs:
-
-     ```markdown
-     We found `r "\x60r sum(res_rc24$padj < 0.05, na.rm = TRUE)\x60"` DEGs
-     for the relictum vs. control comparison at 24 hpi.
-     ```
+   ```markdown
+   We found `r "\x60r sum(res_rc24$padj < 0.05, na.rm = TRUE)\x60"` DEGs
+   for the relictum vs. control comparison at 24 hpi.
+   ```
 
    </details>
 
@@ -783,7 +815,7 @@ Here, you'll render your report to GitHub-Flavored Markdown
 and view it on GitHub, like you can do for your final project
 (see the tip on [showing your rendered output on GitHub](/week14/w14a_quarto.qmd#the-yaml-header-revisited) in week 14).
 
-1. Add `gfm` as a second output format in your YAML header.
+1. Add `gfm` (GitHub-Flavored Markdown) as a second output format in your YAML header.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -847,8 +879,7 @@ and view it on GitHub, like you can do for your final project
    </details>
 
 5. Create a new repository on GitHub,
-   connect your local repository to it, and push,
-   like in the [week 6 exercises](/week06/w6_exercises.qmd#exercise-1-github).
+   connect your local repository to it, and push.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -880,21 +911,13 @@ and view it on GitHub, like you can do for your final project
 
 In this exercise, you'll use Claude to take the analysis beyond the lecture,
 and to review your report.
-Keep working in your `reports/w15_exercises.qmd` document,
-with your `week15` folder open in Positron.
-Because your `week15` folder is now a Git repository,
-you can see exactly what Claude changed with `git diff`,
-and undo any changes you don't want.
 
 ### Instructions for Claude
 
 1. Create a [`CLAUDE.md` file](/week09/w9a_claude.qmd#persistent-instructions-with-claude.md)
-   in your `week15` folder.
-   Briefly describe the project,
+   in your `week15` folder. Briefly describe the project,
    and add the R conventions from this course that you want Claude to follow.
-   Include at least these:
-   use the tidyverse and the `|>` pipe,
-   use `here()` for file paths,
+   Include at least these: use the tidyverse and the `|>` pipe, use `here()` for file paths,
    and don't put `install.packages()` in a Quarto document.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see an example_</summary>
@@ -969,10 +992,9 @@ Here, you'll have Claude do this for all 6 at once.
 
    </details>
 
-3. Check Claude's work:
+3. Check Claude's work --- for example:
 
-   - Which 6 comparisons did Claude pick,
-     and is the "focal" group listed first in each `contrast` vector?
+   - Which 6 comparisons did Claude pick?
    - Do the numbers for `relictum_24hpi` vs. `control_24hpi` match the ones you found
      in [Exercise 4](#exercise-4-more-degs)?
    - Did Claude follow the instructions in your `CLAUDE.md`?
@@ -980,18 +1002,13 @@ Here, you'll have Claude do this for all 6 at once.
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    - The paper compares each _Plasmodium_ species (_P. relictum_ and _P. cathemerium_)
-     with the controls,
-     and the two species with each other,
+     with the controls, and the two _Plasmodium_ species with each other,
      at each of the two time points.
-     In each `contrast` vector, the first group is the focal group:
-     for example, a positive log~2~-fold change for `rc24` means that a gene
-     is more highly expressed in `relictum_24hpi` than in `control_24hpi`.
-     If Claude switched the two groups in a comparison,
-     its numbers of up- and downregulated genes for that comparison are switched as well.
+
    - The numbers should match exactly.
      If they don't, find out what Claude did differently:
      for example, it may have also filtered by log~2~-fold change,
-     or used `pvalue` instead of `padj`.
+     or used a different p-value threshold.
 
    </details>
 
@@ -1024,33 +1041,49 @@ Here, you'll have Claude do this for all 6 at once.
    upset(fromList(deg_ids), nsets = 6, order.by = "freq")
    ```
 
+   (In your report, the `library(UpSetR)` line belongs in the first chunk.
+   Did Claude put it there?)
+
    </details>
 
 5. In an upset plot, the bars on the left show the number of DEGs in each comparison,
    and each bar at the top shows the number of DEGs in a combination of comparisons,
    as marked by the connected dots below it.
+
    Find the bar for the DEGs shared by `rc24` and `cc24` only.
-   Then, compute the number of DEGs that these two comparisons have in common yourself,
+   Then, compute the number of DEGs that these two comparisons have in common
    with the `intersect()` function,
-   which returns the elements that are in both of two vectors.
+   which returns the elements that are shared between two vectors.
    Why are these two numbers different?
 
+   <details><summary>{{< fa lightbulb >}} &nbsp; _Click to see a hint_</summary>
+
+   Here's a basic example of how `intersect()` works:
+
+   ```{r}
+   vec_a <- c("a", "b", "c", "d")
+   vec_b <- c("c", "d", "e")
+   intersect(vec_a, vec_b)
+   ```
+
+   </details>
+
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+   The bar for `rc24` and `cc24` only is the 7th bar from the left,
+   with 19 DEGs.
+   With `intersect()`, you get a higher number:
 
    ```{r}
    length(intersect(deg_ids$rc24, deg_ids$cc24))
    ```
 
-   `intersect()` returns all DEGs that are shared by `rc24` and `cc24`,
-   which is more than the bar for `rc24` and `cc24` only.
-   That's because each gene is counted in just one bar of an upset plot:
-   the one for the exact combination of comparisons in which it is a DEG.
-   So, the bar for `rc24` and `cc24` only counts genes that are DEGs
-   in those two comparisons and _none_ of the others,
-   while genes that are also a DEG in, for example, `rcat24`,
-   are counted in another bar.
-   To get the `intersect()` result from the plot,
-   you'd have to add up all bars whose dots include both `rc24` and `cc24`.
+   `intersect()` counts all DEGs shared by `rc24` and `cc24`,
+   including those that are also DEGs in other comparisons.
+   In contrast, the bar counts only genes that are DEGs in `rc24` and `cc24`
+   and in _no other_ comparison.
+   The `intersect()` number is the sum of all bars
+   whose dots include both `rc24` and `cc24`.
 
    </details>
 
@@ -1059,8 +1092,8 @@ Here, you'll have Claude do this for all 6 at once.
 6. Commit your current version of the report.
    Then, ask Claude to review your report for reproducibility,
    and to suggest changes without making them yet.
-   Then, let it make only the changes you agree with,
-   and check them with `git diff`.
+   Then, ask it to make the changes you agree with.
+   If you lose track of the changes it made, check them with `git diff`.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
@@ -1079,25 +1112,11 @@ Here, you'll have Claude do this for all 6 at once.
 
    </details>
 
-7. Which of Claude's suggestions did you accept, and why?
-   Compare them with the guidelines in the
-   [week 14 lecture](/week14/w14a_quarto.qmd#structuring-your-quarto-document).
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   There is no single right answer here.
-   Suggestions that match the week 14 guidelines include
-   moving `library(UpSetR)` to the first chunk,
-   moving file paths to the top of the document, and adding `sessionInfo()` at the end.
-   Claude may also suggest things we didn't cover:
-   these can be good ideas, but only accept a change if you understand what it does.
-
-   </details>
-
 ### Learning about your genes
 
-8. The two most highly significant DEGs at 24 hpi are chymotrypsins
-   (you can check this in the gene annotation table `genes.tsv` that you used in week 13).
+7. The two most highly significant DEGs at 24 hpi are chymotrypsins
+   (you can check this in the [gene annotation table](/week13/w13_exercises.qmd#the-gene-annotation-table)
+   from week 13, `/fs/ess/PAS3493/share/week13/genes.tsv`).
    Ask Claude what is known about the function of chymotrypsins in mosquitoes,
    and to give you sources for its answer.
    Open one of these sources, and check that it says what Claude says it does.

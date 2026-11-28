@@ -3,7 +3,7 @@ title: "Slurm batch jobs -- part II"
 subtitle: "Week 10 -- Lecture B"
 pagetitle: "w10b: Slurm batch jobs II"
 date: 2026-10-28
-date-modified: last-modified
+date-modified: 2026-10-29
 author:
   - name: Jelmer Poelstra
     orcid: 0000-0002-3514-7462
@@ -78,7 +78,7 @@ and a few more notes on cores, memory, and Slurm log files.
 
 Here are the main options from the slides:
 
-| Resource/use                                     | long option example                            | short option |    default     |
+| Resource/use                                     | Long option example                            | Short option |    Default     |
 | ------------------------------------------------ | ---------------------------------------------- | ------------ | :------------: |
 | Project to be billed                             | `--account=PAS3493`                            | `-A`         |     *N/A*      |
 | Time limit                                       | `--time=4:00:00`                               | `-t`         |    1:00:00     |
@@ -93,7 +93,7 @@ Here are the main options from the slides:
 
 And some additional ones:
 
-| Resource/use                                                        | long option example                                 |
+| Resource/use                                                        | Long option example                                 |
 | ------------------------------------------------------------------- | --------------------------------------------------- |
 | Put error output (*stderr*) into a separate file                    | `--error=slurm-fastqc-%j.err`                       |
 | Job name (will e.g. be displayed in `squeue` output)                | `--job-name=fastqc`                                 |
@@ -127,7 +127,7 @@ in practice, that also gives you `n` cores that a program can use.
 ::: {.callout-warning collapse="true"}
 #### It is not always clear what happened when your job ran out of memory _(Click to expand)_
 Whereas you get a very clear Slurm error message when you hit the time limit
-(as seen in the self-study exercise above), hitting the memory limit can result in a variety of errors.
+(as seen in the self-study exercise below), hitting the memory limit can result in a variety of errors.
 
 But look for keywords such as "Killed", "Out of Memory" / "OOM",
 and "Core Dumped", as well as actual "dumped cores" in your working dir
@@ -141,7 +141,7 @@ or `sacct`, which lists jobs that ran out of memory as `OUT_OF_MEMORY`
 :::
 
 ::: exercise
-#### {{< fa user-edit >}} Self-study exercise: Exceed the time limit
+#### {{< fa user-edit >}} Self-study exercise: Exceed the time limit {#exceed-the-time-limit}
 
 1. Modify your `scripts/sleep.sh` script from the previous lecture
    so that it reserves only 1 minute (`#SBATCH --time=1`),
@@ -149,7 +149,7 @@ or `sacct`, which lists jobs that ran out of memory as `OUT_OF_MEMORY`
    Then, submit it, and once it no longer shows up in `squeue`,
    check which output files were created and what is in them.
 
-   <details><summary>{{< fa check-circle >}} _Click for the solution_</summary>
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    The modified script:
 
@@ -200,7 +200,7 @@ or `sacct`, which lists jobs that ran out of memory as `OUT_OF_MEMORY`
 2. How does this outcome compare to that of the job you canceled in the
    [previous lecture's Exercise 3](w10a_slurm1.qmd#canceling-jobs)?
 
-   <details><summary>{{< fa check-circle >}} _Click for the solution_</summary>
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    Hardly at all: in both cases, the job was killed during `sleep`,
    so `sleep.txt` was produced, but the "_I'm awake!_" line was not.
@@ -224,13 +224,13 @@ rm slurm* sleep.txt
 
 In week 7, we used a `for` loop to run FastQC for every FASTQ file, one after the other.
 This ran quickly,
-but keep in mind that our practice FASTQ files are only 5% of their original sizes.
-Additionally, other bioinformatics programs may take much longer, even for small files.
+but keep in mind that our practice FASTQ files are only a small fraction of their original sizes.
+Also, other bioinformatics programs may take much longer, even for small files.
 To speed things up, and not block the terminal while programs are running,
 we will **submit a batch job for each sample/file**,
 so that many jobs can run simultaneously^[
 But keep in mind that batch jobs are sometimes queued/waiting for a while,
-especially if you submit large amounts of jobs.].
+especially if you submit large numbers of jobs.].
 
 So, let's practice with submitting a batch job for each FastQC run.
 We'll first submit a job for a single file,
@@ -257,9 +257,9 @@ of cores, but any auto-detection tends to be inappropriate at OSC^[
    - You'll get an email only if the job fails
    - The Slurm log file will be named `slurm-fastqc-<job-id>.out`
 
-   <details><summary>{{< fa check-circle >}} _Click for the solution_</summary>
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-   ```{.file .bash filename="scripts/fastqc.sh (excerpt)"}
+   ```{.bash .file filename="scripts/fastqc.sh (excerpt)"}
    #!/bin/bash
    #SBATCH --account=PAS3493
    #SBATCH --mail-type=FAIL
@@ -282,7 +282,7 @@ of cores, but any auto-detection tends to be inappropriate at OSC^[
    Given that each of our batch jobs will process a single FASTQ file,
    would, say, 4 cores and `--threads 4` make each job faster?
 
-   <details><summary>{{< fa check-circle >}} _Click for the solution_</summary>
+   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
    No: FastQC uses one thread per _file_,
    so with a single file per job, 3 of the 4 cores would sit idle ---
@@ -385,7 +385,7 @@ These are harmless, but clutter your Slurm log files.
 To hide them, add the `--quiet` option right after `apptainer`
 (warnings and errors will still be shown):
 
-```{.file .bash filename="scripts/fastqc.sh (excerpt)"}
+```{.bash .file filename="scripts/fastqc.sh (excerpt)"}
 apptainer --quiet exec "$CONTAINER" fastqc --outdir "$outdir" "$fastq"
 ```
 
@@ -413,7 +413,7 @@ files --- their presence should always be a red flag.
 
 #### Clean up
 
-Because this was a test-run, and you will now run a loop to analyze each sample,
+Because this was a test run, and you will now run a loop to analyze each sample,
 let's remove the outputs:
 
 ```bash
@@ -424,7 +424,7 @@ rm -r results/fastqc slurm-fastqc*
 #### {{< fa user-edit >}} Exercise 3: Trigger a job failure email
 
 1. Submit `scripts/fastqc.sh` as a batch job without any arguments.
-   Look at the Slurm file to check that the script failed.
+   Look at the Slurm log file to check that the script failed.
 
 2. Check your email for a Slurm email about the job failure.
 
@@ -652,7 +652,7 @@ To recap, here is an overview of basic strategies to monitor your batch jobs:
 Text will be added to the Slurm log file in real time as the running script
 (or the program run by the script) outputs it.
 However, the output printed by commands like `cat` and `less` is static
-and not updated in real-time.
+and not updated in real time.
 
 Therefore, if you find yourself opening/printing the contents of the Slurm log
 file again and again to keep track of the job's progress,
@@ -683,7 +683,7 @@ cp ../week09/CLAUDE.md .
 
 <details><summary>{{< fa info-circle >}} Help! I don't have the `CLAUDE.md` file</summary>
 
-Create a new file CLAUDE.md in your `week10` dir, and copy the following into it:
+Create a new file `CLAUDE.md` in your `week10` dir, and copy the following into it:
 
 ```{.markdown .file filename="CLAUDE.md"}
 # Practice RNA-Seq project
@@ -770,9 +770,9 @@ As [discussed in week 2](../week02/w2a_project-org.qmd#three-types-of-documentat
 it is a good idea to keep separate Markdown files for:
 
 - A "lab notebook" with **chronological entries** of everything you did,
-  including mishaps and dead ends.
+  including mishaps and dead ends
 - A "protocol" with the **final code in order of execution**,
-  needed to rerun your project's entire computational work.
+  needed to rerun your project's entire computational work
 
 ### A protocol example
 
