@@ -1,5 +1,5 @@
 ---
-title: "Week 15A: RNA-seq count data analysis"
+title: "Week 15a: RNA-seq count data analysis"
 author: "Your Name"
 date: 2026-11-30
 format:
@@ -8,21 +8,14 @@ format:
     toc: true
 ---
 
-This document goes with the
-[week 15A page](https://cfaes-bioinfo.github.io/pracs-au26/week15/w15a_rnaseq.html),
-and its headings match the page's sections.
-
-- Code chunks with code are ready to run:
-  run them **one by one, in order**, as we go through the page.
-- Empty code chunks have a comment saying what to do:
-  write that code yourself, using the page as a guide.
-
 ## Today's R packages
+
+### Bioconductor packages
 
 ### Load the packages
 
 ```{r}
-#| message: false
+library(here)
 library(DESeq2)
 library(tidyverse)
 ```
@@ -30,29 +23,32 @@ library(tidyverse)
 ### Set the input and output file paths
 
 ```{r}
-# Input files
+# Input file paths
 counts_file <- "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
-metadata_file <- "../garrigos/meta/metadata.tsv"
+metadata_file <- here("../garrigos/meta/metadata.tsv")
 
-# Output files
-outdir <- "results/DE"
-res_file <- "results/DE/res_rc24.tsv"
-dds_file <- "results/DE/dds.rds"
+# Output file paths
+outdir <- here("results/DE")
+res_file <- here("results/DE/results.tsv")
+dds_file <- here("results/DE/dds.rds")
+
+# Create the output dir
+dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
 ```
 
 ## Create a DESeq2 object
 
+### Planning the DE analysis
+
 ### Metadata
 
-Load the metadata file and take a look:
+Load the metadata:
 
 ```{r}
-meta_raw <- read_tsv(metadata_file, show_col_types = FALSE)
-head(meta_raw)
+meta_raw <- read_tsv(metadata_file)
 ```
 
-Sort by sample ID, move the sample IDs to row names,
-and create the combined time and treatment variable `group`:
+Prepare the metadata for DESeq2:
 
 ```{r}
 meta <- meta_raw |>
@@ -60,80 +56,59 @@ meta <- meta_raw |>
   arrange(sample_id) |>
   # 2. Turn the 'sample_id' column into row names:
   column_to_rownames("sample_id") |>
-  mutate(
-    # 3. Turn the 'time' and 'treatment' columns into "factors":
-    time = factor(time, levels = c("24hpi", "10dpi")),
-    treatment = factor(
-      treatment,
-      levels = c("control", "cathemerium", "relictum")
-    ),
-    # 4. Create a 'group' column that combines treatment and time:
-    group = factor(paste(treatment, time, sep = "_"))
-  )
-
-head(meta)
+  # 3. Create a 'group' column that combines treatment and time, as a factor:
+  mutate(group = factor(paste(treatment, time, sep = "_")))
 ```
 
 Which unique values does `group` have, and how many samples are in each?
 
 ```{r}
-meta |> count(group)
+
 ```
 
 ### Gene count table
 
-Load the gene count table and take a look:
+Load the gene count table:
 
 ```{r}
-count_df <- read_tsv(counts_file, show_col_types = FALSE)
+count_df <- read_tsv(counts_file)
 ```
 
-```{r}
-head(count_df)
-```
-
-Turn it into a matrix of whole numbers with gene IDs as row names:
+Prepare the gene count table for DESeq2:
 
 ```{r}
 count_mat <- count_df |>
   # 1. Turn the 'gene_id' column into row names:
   column_to_rownames("gene_id") |>
   # 2. Remove a remaining non-numeric column (which has gene names):
-  select(-gene_name) |>
+  select(!gene_name) |>
   # 3. Round everything to whole numbers:
   round() |>
   # 4. Convert it to a formal 'matrix' format:
   as.matrix()
 ```
 
-```{r}
-head(count_mat)
-```
-
-Check that the sample IDs in the metadata and the count table match:
-
-```{r}
-all(row.names(meta) == colnames(count_mat))
-```
-
 ### Create the DESeq2 object
 
 ```{r}
-# Create a DESeq2 object named 'dds' with DESeqDataSetFromMatrix(),
-# from the metadata, the count matrix, and the design '~group'
-
+dds <- DESeqDataSetFromMatrix(
+  colData = meta,
+  countData = count_mat,
+  design = ~group
+)
 ```
 
 ## Principal Component Analysis (PCA)
 
+Normalize the counts:
+
 ```{r}
-# Normalize the counts with the Variance Stabilizing Transformation,
-# and store the result as 'dds_vst'
 
 ```
 
+Run and plot the PCA:
+
 ```{r}
-# Run and plot the PCA, coloring samples by time and treatment
 
 ```
 
@@ -142,7 +117,6 @@ all(row.names(meta) == colnames(count_mat))
 ### Running the DE analysis
 
 ```{r}
-# Run the DE analysis, and assign the output back to 'dds'
 
 ```
 
@@ -150,38 +124,42 @@ all(row.names(meta) == colnames(count_mat))
 
 ### The results table
 
-```{r}
-# Extract the results for relictum_24hpi vs. control_24hpi as 'res_rc24',
-# and take a look at the first rows
+Extract the results for relictum_24hpi vs. control_24hpi:
 
+```{r}
+res <- results(
+  dds,
+  contrast = c("group", "relictum_24hpi", "control_24hpi")
+)
 ```
+
+### Missing values (`NA`)
 
 ### Log2-fold changes
 
 ### Numbers of Differentially Expressed Genes (DEGs)
 
-```{r}
-# Count the genes with an adjusted p-value below 0.05
-
-```
-
-## Volcano plot
-
-Prepare the results table for plotting:
+Wrangle the results data frame:
 
 ```{r}
-res_df <- res_rc24 |>
+res_df <- res |>
   # 1. Convert it to a regular data frame:
   as.data.frame() |>
   # 2. Turn the row names (gene IDs) into a column:
   rownames_to_column("gene_id") |>
   # 3. Remove genes with an NA adjusted p-value:
-  filter(!is.na(padj)) |>
+  drop_na(padj) |>
   # 4. Add a column that indicates whether each gene is a DEG:
   mutate(DEG = padj < 0.05)
 ```
 
-Create the plot:
+How many genes are DE?
+
+```{r}
+
+```
+
+## Volcano plot
 
 ```{r}
 res_df |>
@@ -198,19 +176,16 @@ res_df |>
 
 ## Exporting the results
 
-Create a results directory,
-and save the results table after moving the gene IDs from the row names into a column:
+Save the results table:
 
 ```{r}
-dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
-
-res_rc24 |>
+res |>
   as.data.frame() |>
   rownames_to_column("gene_id") |>
   write_tsv(res_file)
 ```
 
-Save the DESeq2 object, which this week's exercises build on:
+Save the DESeq2 object:
 
 ```{r}
 saveRDS(dds, dds_file)

@@ -41,16 +41,19 @@ We've been working with the gene counts from an nf-core _rnaseq_ run on the
 @garrigós2025 dataset for the past two weeks.
 However, we have only explored them in a basic way,
 and haven't done any statistical analyses yet.
-Today, we will use the DESeq2 package to:
+Today, we will use the
+[**DESeq2** R package {{< fa external-link >}}](https://bioconductor.org/packages/release/bioc/html/DESeq2.html){target="_blank"} [@love2014]
+to:
 
-- Create an R object that also incorporates the metadata
-- Perform exploratory data analysis including a PCA
-- Run a Differential Expression (DE) analysis
-- Extract and visualize the DE results, including with a volcano plot
+- Prepare the data to create a DESeq2 object that will be used for the analysis
+- Create a Principal Component Analysis (**PCA**) plot to visualize overall
+  patterns of gene expression
+- Run a Differential Expression (**DE**) analysis
+- Extract and visualize the DE results, including with a **volcano plot**
 
 ### Setting up
 
-1. Open Positron and connect to OSC, e.g. with your personal dir open.
+1. Open Positron and connect to OSC, with your personal dir open.
 2. In the terminal, create a `week15` folder, and copy today's Quarto document into it:
 
    ```bash
@@ -69,21 +72,21 @@ Today, we will use the DESeq2 package to:
 
 ### Bioconductor packages
 
-You learned that `install.packages()` allows you to install R packages.
-However, this only works for packages in the R package repository CRAN,
-and not all packages are on CRAN.
+You learned to install R packages with `install.packages()`.
+However, this only works for packages in the R package repository CRAN ---
+and while most packages are on CRAN, some are not.
 
 In particular, many packages for omics data analysis are instead available
 via [Bioconductor {{< fa external-link >}}](https://bioconductor.org/){target="_blank"},
 a package repository for high-throughput biological data analysis.
-That's why the code you ran before class
-installed DESeq2 with `BiocManager::install()`.
+These packages are installed with *another* package, BiocManager,
+using `BiocManager::install()` ---
+like the code you ran before class to install DESeq2.
 
 ::: {.callout-note collapse="true"}
 #### Haven't installed the packages yet? _(Click to expand)_
 
-Then run the following code in the R console now.
-This takes a few minutes.
+Run the following code in the R console now (this takes a few minutes):
 
 ```{r, eval=FALSE}
 install.packages("BiocManager")
@@ -95,33 +98,55 @@ BiocManager::install("DESeq2")
 
 Now, load the packages we'll use today:
 
-- **DESeq2** --- For differential expression analysis.
-- **tidyverse** --- For data manipulation and plotting.
+- **here** --- For file paths
+- **DESeq2** --- For PCA and differential expression analysis
+- **tidyverse** --- For data manipulation and plotting
+
+```{r, eval=FALSE}
+library(here)
+```
+```r-out
+here() starts at /fs/ess/PAS3493/people/jelmer/week15
+```
 
 ```{r, eval=FALSE}
 library(DESeq2)
 library(tidyverse)
 ```
 
-Loading these packages prints a lot of output,
-most of which is about function name conflicts (see the box below).
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+library(here)
+```
+
+Loading the latter two packages prints a lot of output,
+most of which is about function name conflicts,
+like the ones you saw [earlier](/week13/w13a_data-wrangling.qmd#the-tidyverse)
+when loading the tidyverse (also see the box below).
 
 <details><summary>_Click to see the output of `library(DESeq2)` and `library(tidyverse)`_</summary>
 <hr style="height:1pt; visibility:hidden;" />
 
+DESeq2:
+
 ```{r, echo=FALSE, warning=FALSE}
 library(DESeq2)
+```
+
+tidyverse:
+
+```{r, echo=FALSE, warning=FALSE}
 library(tidyverse)
 ```
 
 </details>
 
 ::: {.callout-note collapse="true"}
-#### Why we load the tidyverse last _(Click to expand)_
+#### "Conflicts", and why we load the tidyverse last _(Click to expand)_
 
 As you saw [in week 13](/week13/w13a_data-wrangling.qmd#the-tidyverse),
 when two packages have a function with the same name,
-the package that was loaded last "masks" the function from the other package.
+the package that was loaded last "masks" the function from the other package:
+these are reported as "conflicts" when you load the tidyverse package.
 
 DESeq2 loads several other packages,
 and these have functions with the same names as tidyverse functions,
@@ -137,19 +162,19 @@ package's function you want to use: for example,
 
 ### Set the input and output file paths
 
-For the differential expression analysis, we have the following input files:
+We'll use the following input files ---
+both are already familiar to you from previous weeks:
 
-- **Metadata table** --- Sample metadata for the study,
-  linking sample IDs to treatments and time points.
-- **Gene count table** --- The same table that you used in weeks 13 and 14,
-  produced by a run of the
+- **Metadata table** --- Sample metadata, linking sample IDs to treatments and time points
+- **Gene count table** ---
+  Salmon counts produced by a run of the
   [nf-core rnaseq {{< fa external-link >}}](https://nf-co.re/rnaseq){target="_blank"}
-  workflow on the full FASTQ files.
+  workflow on the full FASTQ files
 
 ```{r, eval=FALSE}
-# We'll save the paths to our input files for later use
+# Input file paths
 counts_file <- "/fs/ess/PAS3493/share/week13/salmon.merged.gene_counts_length_scaled.tsv"
-metadata_file <- "../garrigos/meta/metadata.tsv"
+metadata_file <- here("../garrigos/meta/metadata.tsv")
 ```
 
 At the end of the analysis, we'll save the DE results table and the DESeq2 object.
@@ -157,17 +182,16 @@ As [recommended in week 14](/week14/w14a_quarto.qmd#state-file-paths-at-the-top)
 we define the paths to these output files here too, right below the input files:
 
 ```{r, eval=FALSE}
-outdir <- "results/DE"
-res_file <- "results/DE/res_rc24.tsv"
-dds_file <- "results/DE/dds.rds"
-```
+# Output file paths
+outdir <- here("results/DE")
+res_file <- here("results/DE/results.tsv")
+dds_file <- here("results/DE/dds.rds")
 
-::: {.callout-note appearance="simple"}
-We don't need `here()` for these paths,
-because this document is directly inside the folder you opened in Positron.
-In [Exercise 7 of this week's exercises](/week15/w15_exercises.qmd#exercise-7-rendering-from-a-subfolder),
-you'll move a document into a subfolder and see when you do need it.
-:::
+# Create the output dir
+# - `recursive = TRUE` creates any parent directories that don't exist yet
+# - `showWarnings = FALSE` suppresses a warning if the directory already exists
+dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+```
 
 ```{r, echo=FALSE}
 counts_file <- here::here(
@@ -178,18 +202,14 @@ metadata_file <- here::here("assets/week13/metadata.tsv")
 
 ## Create a DESeq2 object
 
-As was done in the @garrigós2025 paper,
-we will perform a Principal Component Analysis (**PCA**)
-and a Differential Expression (**DE**) analysis using the
-[**DESeq2** package {{< fa external-link >}}](https://bioconductor.org/packages/release/bioc/html/DESeq2.html){target="_blank"} [@love2014].
-
-DESeq2 has its own "object type" and we need to start by creating a DESeq2 object
-from three components:
+Like the @garrigós2025 authors, we'll use DESeq2 for both the PCA and the DE analysis.
+DESeq2 has its own R "object type",
+and we need to start by creating a DESeq2 object from three components:
 
 1. **Metadata** --- A table with the independent variables,
-   allowing DESeq2 to compare groups of samples.
-2. **Count table** --- A matrix (table) with one row per gene and one column per sample.
-3. **A statistical design** --- A formula that tells DESeq2 which groups to compare.
+   allowing DESeq2 to compare groups of samples
+2. **Count table** --- A matrix (table) with one row per gene and one column per sample
+3. **A statistical design** --- A formula that tells DESeq2 which groups to compare
 
 ### Planning the DE analysis
 
@@ -207,22 +227,11 @@ and combining the levels of both variables gives 6 *groups*.
 ---->
 </details>
 
-<details class="details-quiz"><summary>Given that answer, can you think of two alternative ways to analyze the data?</summary>
-
-_The answer will be added after class._
-
-<!----
-You could **ignore time** and only compare the treatments,
-or you could **control for time**,
-for example by comparing the treatments separately for each time point.
----->
-</details>
-
-<hr style="height:1pt; visibility:hidden;" />
-
 The paper says that the authors compared each of the two infection treatments
 with the controls, and the two infection treatments with each other.
-But it doesn't say how they dealt with the time points.
+But it doesn't say how they dealt with the other independent variable, time point:
+did they ignore time and compare the treatments across all samples,
+or did they take time into account?
 
 The paper's Table 1, which reports DEGs separately for each time point,
 suggests they did **pairwise comparisons** between each combination of **time**
@@ -252,7 +261,7 @@ for a total of 6 comparisons:
 :::
 
 ::: {.callout-note collapse="true"}
-#### How I determined how the analysis was done in the paper _(Click to expand)_
+#### More on determining how the analysis was done in the paper _(Click to expand)_
 
 First, let's see what they say about the DE analysis in the Methods section:
 
@@ -261,9 +270,9 @@ First, let's see what they say about the DE analysis in the Methods section:
 > cathemerium-infected mosquitoes vs. controls, and (iii) P. relictum-infected mosquitoes
 > vs. P. cathemerium-infected mosquitoes.*
 
-This is not terribly detailed and could be interpreted in a couple of different ways. For
-example, they may have compared infection statuses by *ignoring* time points **or** by
-*controlling for* time points (and there are different ways to do the latter).
+This is not terribly detailed and could be interpreted in a couple of different ways.
+They may have compared infection statuses by *ignoring* time points or by
+*controlling for* time points.
 
 **Ignoring time** would mean analyzing the full dataset (all time points) while only using the
 infection status as an independent variable, i.e. the design `~treatment`.
@@ -278,35 +287,27 @@ infection status as an independent variable, i.e. the design `~treatment`.
 If we take a look at Table 1 with the DE results,
 it will become clearer how they did their analysis:
 
-![](/img/paper_table1.png){fig-alt="Table 1 of the paper: numbers of differentially expressed genes for each comparison (P. relictum vs. controls, P. cathemerium vs. controls, and P. relictum vs. P. cathemerium) at 24 hpi, 10 dpi, and 21 dpi, split into up- and down-regulated genes" fig-align="center" width="80%"}
-
-<details class="details-quiz">
-<summary>How do you interpret this: did they run pairwise comparisons or a two-factor model?</summary>
+![](/img/paper_table1.png){fig-alt="Table 1 of the paper: numbers of differentially expressed genes for each comparison (P. relictum vs. controls, P. cathemerium vs. controls, and P. relictum vs. P. cathemerium) at 24 hpi, 10 dpi, and 21 dpi, split into up- and down-regulated genes" fig-align="center" width="80%" .no-border}
 
 It looks like they performed pairwise comparisons between each combination of time
-and treatment.
-
-</details>
-
-<hr style="height:1pt; visibility:hidden;" />
-
-That brings us a step closer,
-but pairwise comparisons with \>1 independent variable can also be done in two ways:
+and treatment. That brings us a step closer,
+but pairwise comparisons with these two independent variables can also be done in two ways:
 
 - After **subsetting** the dataset to each combination of time and treatment
 - After creating a single, **combined independent variable** that is a combination of time and treatment
 
-The latter method is the more common one, and is what we will do below[^5].
+The latter method is the more common one, and is what we will do below^[
+I can't tell from the paper which method they used.].
+
 :::
 
-[^5]: I can't tell from the paper which method they used.
-
 ::: exercise
-#### {{< fa user-edit >}} Self-study exercise: From a Methods section to a design
+#### {{< fa user-edit >}} Self-study exercise: Interpreting a Methods section with Claude
 
-Translating a paper's Methods section into code is a common task,
-and one that Claude can help with.
-But as you saw in the box above, a Methods section often leaves room for interpretation.
+Deciphering a paper's Methods section in enough detail to translate it into code
+can be a challenging task:
+as you saw in the box above, a Methods section often leaves room for interpretation.
+Let's also explore how we can get Claude to help us with this.
 
 1. Ask Claude which DESeq2 design the authors used,
    based on the quote from the Methods section in the box above.
@@ -314,17 +315,6 @@ But as you saw in the box above, a Methods section often leaves room for interpr
    time (24 hpi and 10 dpi) and treatment (control, _P. relictum_, and _P. cathemerium_).
    Did Claude point out that the Methods section doesn't say how the time points were handled?
    And which options did it suggest?
-
-   <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
-
-   Claude's answer will differ each time you ask.
-   A good answer says that the quote doesn't specify how time was handled,
-   and lists the options from the box above:
-   ignoring time (`~ treatment`),
-   or controlling for time with a two-factor design (`~ time + treatment`)
-   or with pairwise comparisons.
-
-   </details>
 
 2. Now, tell Claude that the paper's Table 1 reports the numbers of DEGs
    separately for each time point.
@@ -335,8 +325,7 @@ But as you saw in the box above, a Methods section often leaves room for interpr
    With this information, Claude should suggest pairwise comparisons
    between the treatments at each time point.
    It may suggest doing so with a combined variable for time and treatment,
-   which is what we do below,
-   or by subsetting the data to each time point.
+   which is what we do below, or by subsetting the data to each time point.
    Both are consistent with the paper,
    which doesn't say which of the two the authors used.
 
@@ -348,21 +337,20 @@ But as you saw in the box above, a Methods section often leaves room for interpr
 Load the metadata file and take a look at the resulting data frame:
 
 ```{r}
-meta_raw <- read_tsv(metadata_file, show_col_types = FALSE)
+meta_raw <- read_tsv(metadata_file)
 ```
 
 ```{r}
 head(meta_raw)
 ```
 
-To prepare this for loading into a DESeq2 object,
-we'll make sure it is sorted by sample ID,
-and put the sample IDs in "row names".
-We'll also turn `time` and `treatment` into factors,
-so that 24 hpi and the controls come first in plots
-([like in week 13](/week13/w13b_data-viz.qmd#side-note-custom-order-with-factors)),
-and create the combined time and treatment variable,
-which we'll call `group`:
+To prepare this for loading into a DESeq2 object, we will:
+
+1. Make sure it is sorted by sample ID
+2. Put the sample IDs in "row names"
+3. Create the combined time and treatment variable, which we'll call `group`,
+   as a [factor](/week13/w13b_data-viz.qmd#side-note-custom-order-with-factors):
+   DESeq2 expects the variables in its design to be factors
 
 ```{r}
 meta <- meta_raw |>
@@ -370,16 +358,8 @@ meta <- meta_raw |>
   arrange(sample_id) |>
   # 2. Turn the 'sample_id' column into row names:
   column_to_rownames("sample_id") |>
-  mutate(
-    # 3. Turn the 'time' and 'treatment' columns into "factors":
-    time = factor(time, levels = c("24hpi", "10dpi")),
-    treatment = factor(
-      treatment,
-      levels = c("control", "cathemerium", "relictum")
-    ),
-    # 4. Create a 'group' column that combines treatment and time:
-    group = factor(paste(treatment, time, sep = "_"))
-  )
+  # 3. Create a 'group' column that combines treatment and time, as a factor:
+  mutate(group = factor(paste(treatment, time, sep = "_")))
 ```
 
 ::: {.callout-note collapse="true"}
@@ -403,8 +383,8 @@ time <- c("24hpi", "10dpi", "24hpi")
 paste(treatment, time, sep = "_")
 ```
 
-That is why, inside `mutate()`, `paste(treatment, time, sep = "_")`
-creates one `group` value for each row of the data frame.
+This is what we used above inside `mutate()`
+to create one `group` value for each row of the data frame.
 :::
 
 Let's take a look at the result --- among other things,
@@ -414,6 +394,21 @@ note the difference between having the sample IDs as a
 ```{r}
 head(meta)
 ```
+
+::: {.callout-note collapse="true"}
+#### What are row names? _(Click to expand)_
+
+Row names are labels for the rows of a data frame.
+They are not a column, so they are not part of the data itself:
+in the output above, they are printed at the start of each row,
+without a column name.
+
+Tidyverse functions mostly ignore row names,
+which is why you haven't used them so far.
+But many other packages, including DESeq2, use them to identify rows ---
+here, to link each sample in the metadata to its counts in the count table,
+as you'll see in the [next section](#gene-count-table).
+:::
 
 Which unique values does `group` have, and how many samples are in each?
 We can use the `count()` function to see this,
@@ -428,7 +423,7 @@ meta |> count(group)
 Now, let's read the gene count table:
 
 ```{r}
-count_df <- read_tsv(counts_file, show_col_types = FALSE)
+count_df <- read_tsv(counts_file)
 ```
 
 ```{r}
@@ -437,19 +432,22 @@ head(count_df)
 
 Again, we have to make several modifications
 before we can include the count table in the DESeq2 object.
-DESeq2 expects a **matrix** rather than a data frame (see the box below)
-with **gene IDs as row names**, and counts as **whole numbers** (integers).
+DESeq2 expects a **matrix** rather than a data frame (see the box below),
+so we will:
 
-Our counts have decimals because Salmon *estimates* them
-(for example, a read that matches two genes can be split between them),
-so we will **round** the counts:
+1. Put the gene IDs in **row names**
+2. Remove the `gene_name` column, so that only counts are left
+3. **Round** the counts to whole numbers (integers), which DESeq2 requires ---
+   our counts have decimals because Salmon *estimates* them
+   (for example, a read that matches two genes can be split between them)
+4. Convert the data frame to a **matrix**
 
 ```{r}
 count_mat <- count_df |>
   # 1. Turn the 'gene_id' column into row names:
   column_to_rownames("gene_id") |>
   # 2. Remove a remaining non-numeric column (which has gene names):
-  select(-gene_name) |>
+  select(!gene_name) |>
   # 3. Round everything to whole numbers:
   round() |>
   # 4. Convert it to a formal 'matrix' format:
@@ -494,7 +492,7 @@ to which we will pass three arguments corresponding to the components discussed 
 - Argument `colData` for the **metadata**.
 - Argument `countData` for the **count data**.
 - Argument `design` for the **statistical design** for the DE analysis.
-  We will use `~group` (the symbol before `group` is a tilde, <kbd>~</kbd>),
+  We will use `~group` (the symbol before `group` is a tilde, <kbd>~</kbd>)
   to make DESeq2 compare samples between the groups created by the `group` variable.
 
 ```{r}
@@ -505,7 +503,56 @@ dds <- DESeqDataSetFromMatrix(
 )
 ```
 
+_(The `converting ...` message merely tells us that DESeq2_
+_converted the counts to integers:_
+_even though we rounded them to whole numbers, their data type was still `double`.)_
+
 We used the name `dds` for the DESeq2 object (short for "DESeq Data Set").
+
+::: {.callout-note collapse="true"}
+#### Exploring the DESeq2 object _(Click to expand)_
+
+Printing the object gives a compact summary rather than the data itself:
+
+```{r}
+dds
+```
+
+The most useful lines here are:
+
+- `dim`: the number of genes (rows) and samples (columns)
+- `assays`: the data tables stored in the object ---
+  for now, only the raw `counts`
+- `rownames` and `colnames`: the gene IDs and sample IDs
+- `colData names`: the columns of the metadata
+
+To get at the data, use **accessor functions** like the ones below.
+Right now, we know exactly what's in the object, since we just put it there ourselves.
+But these functions are useful when you work with a DESeq2 object
+that you saved in an earlier session or got from someone else,
+and to check what DESeq2 has added to the object after running an analysis.
+
+`counts()` returns the count matrix:
+
+```{r}
+counts(dds) |> head()
+```
+
+`colData()` returns the metadata:
+
+```{r}
+colData(dds)
+```
+
+And `design()` returns the statistical design:
+
+```{r}
+design(dds)
+```
+
+When we run the DE analysis below,
+DESeq2 will add its results to this same object.
+:::
 
 ## Principal Component Analysis (PCA)
 
@@ -528,6 +575,7 @@ and also "stabilize" the variance among genes[^4]:
       level on its mean, among genes.
 
 ```{r}
+#| cache: true
 dds_vst <- varianceStabilizingTransformation(dds)
 ```
 
@@ -547,10 +595,20 @@ where `intgroup` specifies the variables (columns) to color samples by:
 plotPCA(dds_vst, intgroup = c("time", "treatment"))
 ```
 
+In a PCA plot, each point is a sample,
+and samples that are **close together** have **similar overall gene expression**.
+Multi-dimensional data (i.e., expression levels of many genes) is collapsed into
+two dimensions on a plot,
+so that the distances between samples in the plot reflect their overall similarity^[
+PCA summarizes variation into so-called principal components (PCs):
+PC1 (along the x-axis) captures the most variation among samples,
+PC2 (along the y-axis) captures the next most, and so on.
+The percentages in the axis labels show how much of the total variation each PC captures.].
+
 This plot isn't as clear as it could be,
 but it gives us a first impression of the overall patterns in the data.
 In the exercise below, you'll interpret this PCA plot.
-(And in [Exercise 3 of this week's exercises](./w15_exercises.qmd#exercise-3-a-customized-pca-plot),
+(And in [this week's exercises](./w15_exercises.qmd#exercise-3-a-customized-pca-plot),
 you'll make an improved plot with ggplot2.)
 
 <hr style="height:1pt; visibility:hidden;" />
@@ -558,17 +616,49 @@ you'll make an improved plot with ggplot2.)
 ::: exercise
 #### {{< fa user-edit >}} Exercise 1: PCA interpretation
 
-- Based on your PCA plot,
-  try to answer the three questions asked at the beginning of this PCA section.
-- How does this plot compare to the paper's PCA plot (Figure 1),
-  in terms of the conclusions you just drew?
-  (The paper's plot also includes samples from a third time point, 21 dpi.)
+1.  Based on your PCA plot,
+    try to answer the three questions asked at the beginning of this PCA section.
 
-<details><summary>{{< fa info-circle >}} &nbsp; _Click to see the paper's Figure 1_</summary>
+    <!----
+    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-![](/img/garrigo_PCA.jpeg){fig-alt="PCA plot of the samples, with PC1 explaining 85% and PC2 3% of variance. Samples from 24 hpi are spread out along PC1, while those from 10 and 21 dpi cluster tightly together; colors show infection status and shapes show time point"}
+    - Samples cluster clearly by time point.
+      At 24 hpi, they also cluster by treatment,
+      but at 10 dpi, the three treatments are intermixed.
+    - Time point has a much greater effect than treatment:
+      it separates samples along PC1, which captures 86% of the variation,
+      while the treatments only differ along PC2 (3%).
+    - Yes: the treatments differ at 24 hpi but not at 10 dpi,
+      so the effect of treatment depends on the time point.
 
-</details>
+    </details>
+    ---->
+
+2.  How does this plot compare to the paper's PCA plot (Figure 1),
+    in terms of the conclusions you just drew?
+    (The paper's plot also includes samples from a third time point, 21 dpi.)
+
+    <details><summary>{{< fa info-circle >}} &nbsp; _Click to see the paper's Figure 1_</summary>
+
+    ![](/img/garrigo_PCA.jpeg){fig-alt="PCA plot of the samples, with PC1 explaining 85% and PC2 3% of variance. Samples from 24 hpi are separated from the others along PC1 and spread out along PC2, while those from 10 and 21 dpi cluster tightly together; colors show infection status and shapes show time point"}
+
+    </details>
+
+    <!----
+    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
+
+    The conclusions are the same:
+    time point separates samples along PC1 (85% in the paper),
+    the treatments differ at 24 hpi but not later,
+    and the 21 dpi samples cluster with the 10 dpi samples.
+
+    The two plots are flipped vertically:
+    the _P. relictum_ samples are at the top in the paper's plot but at the bottom in ours.
+    That doesn't matter: the direction of a PC axis is arbitrary,
+    and only the distances between samples are meaningful.
+
+    </details>
+    ---->
 :::
 
 ## Differential Expression (DE) analysis
@@ -594,27 +684,29 @@ While we had to do a lot of preparation to get to this stage,
 actually running the DE analysis is very simple:
 
 ```{r}
+#| cache: true
 dds <- DESeq(dds)
 ```
 
 We assigned the output back to the same `dds` object: the DE results are *added* to it.
 The `DESeq()` function is a wrapper that performs three steps consecutively:
 
-1. "Normalization" by library size and composition
-2. Estimation of gene-wise dispersion (variance in counts)
-3. Fitting of the negative binomial GLM and calculating test statistics
+1. "**Normalization**" by library size and composition
+2. Estimation of gene-wise **dispersion** (variance in counts)
+3. **Fitting** a statistical model (a negative binomial GLM) to each gene, and calculating test statistics
 
 For each gene, DESeq2 estimated its expression level in each of the 6 groups
 of the `group` variable.
 From this, we can now get the results for **any pairwise comparison** between two groups:
-for each gene, a test of whether it is differentially expressed between them.
+a test of whether each gene is differentially expressed between them.
 
 ## Extracting the DE results
 
 With 6 groups, there are 15 possible pairwise comparisons,
-of which we're interested in 6.
-Here, we'll just extract the results for **one** of these
-for some further exploration and visualization.
+of which we're interested in the 6 we discussed above
+(3 treatment comparisons at each of 2 time points).
+Here, we'll extract the results for **one** of these for some further
+exploration and visualization.
 
 ### The results table
 
@@ -622,19 +714,21 @@ We can extract the results for one pairwise comparison (which DESeq2 refers to a
 **contrast**) at a time, by specifying it with the `contrast` argument as a vector of
 length 3:
 
-1. The focal independent **variable** (here, `group`)
+1. The independent **variable** of interest (here, `group`)
 2. The **focal level** of the independent variable
    (in the example below, `relictum_24hpi`)
 3. The **reference level** of the independent variable
    (in the example below, `control_24hpi`)
 
 ```{r}
-focal_contrast <- c("group", "relictum_24hpi", "control_24hpi")
-res_rc24 <- results(dds, contrast = focal_contrast)
+res <- results(
+  dds,
+  contrast = c("group", "relictum_24hpi", "control_24hpi")
+)
 ```
 
 ```{r}
-head(res_rc24)
+head(res)
 ```
 
 What do the columns in this table contain?
@@ -648,11 +742,16 @@ What do the columns in this table contain?
 - `pvalue`: The uncorrected p-value from the Wald test
 - `padj`: The multiple-testing corrected p-value (i.e., adjusted p-value)
 
+<hr style="height:1pt; visibility:hidden;" />
+
 ::: callout-tip
 #### Multiple testing correction
-Because we are testing significance for *many* genes, we need to correct for multiple
-testing. DESeq2 uses the Benjamini-Hochberg False Discovery Rate (FDR) correction. For
-more info, see this
+Because we are testing significance for *many* genes,
+we need to correct for multiple testing.
+For example, if you test 10,000 genes that are not differentially expressed at all,
+you'd still expect about 500 of them (5%) to have a p-value below 0.05, just by chance.
+DESeq2 uses the Benjamini-Hochberg False Discovery Rate (FDR) correction.
+For more info, see this
 [StatQuest video {{< fa external-link >}}](https://www.youtube.com/watch?v=K8LQSvtjcEo){target="_blank"}.
 :::
 
@@ -661,6 +760,13 @@ more info, see this
 Some p-values in the results table are `NA`,
 which is how R represents **missing data**.
 `NA` is not a character string, so it is not quoted (just like `TRUE` and `FALSE`).
+Below, we'll simply remove genes with an `NA` adjusted p-value.
+
+<hr style="height:1pt; visibility:hidden;" />
+
+::: {.callout-note collapse="true"}
+#### How R handles `NA`s _(Click to expand)_
+
 Let's see how R handles `NA`s with a small vector of p-values:
 
 ```{r}
@@ -694,7 +800,13 @@ To check **which** elements are `NA`, use the `is.na()` function:
 is.na(pvals)
 ```
 
-<hr style="height:1pt; visibility:hidden;" />
+To check which elements are *not* `NA`, put a `!` in front,
+which flips `TRUE` to `FALSE` and vice versa:
+
+```{r}
+!is.na(pvals)
+```
+:::
 
 ::: {.callout-note collapse="true"}
 #### More about the `NA` values in the DESeq2 results table _(Click to expand)_
@@ -721,20 +833,20 @@ Let's see how many genes have `NA` p-values:
 
 ```{r}
 # Number of genes with NA p-value:
-sum(is.na(res_rc24$pvalue))
+sum(is.na(res$pvalue))
 
 # As a proportion of the total number of genes in the test:
-sum(is.na(res_rc24$pvalue)) / nrow(res_rc24)
+sum(is.na(res$pvalue)) / nrow(res)
 ```
 
 And `NA` adjusted p-values:
 
 ```{r}
 # Number of genes with NA adjusted p-value:
-sum(is.na(res_rc24$padj))
+sum(is.na(res$padj))
 
 # As a proportion of the total number of genes in the test:
-sum(is.na(res_rc24$padj)) / nrow(res_rc24)
+sum(is.na(res$padj)) / nrow(res)
 ```
 :::
 
@@ -774,6 +886,10 @@ When we extracted the results with `c("group", "relictum_24hpi", "control_24hpi"
 we set `relictum_24hpi` as the focal level and `control_24hpi` as the reference level.
 Therefore, in our results table, a positive log~2~-fold change means that a gene
 is more highly expressed in `relictum_24hpi` than in `control_24hpi`.
+
+(You can always check this in the first line of the results table's output above,
+"log2 fold change (MLE): group relictum_24hpi vs control_24hpi",
+which lists the focal level first.)
 :::
 
 <hr style="height:1pt; visibility:hidden;" />
@@ -781,7 +897,7 @@ is more highly expressed in `relictum_24hpi` than in `control_24hpi`.
 ::: exercise
 #### {{< fa user-edit >}} Exercise 2: Log-fold changes
 
-1.  In `res_rc24`, a gene has a log~2~-fold change of `-3`.
+1.  In `res`, a gene has a log~2~-fold change of `-3`.
     Is this gene more highly expressed in `relictum_24hpi` or in `control_24hpi`,
     and how many times more highly?
 
@@ -791,7 +907,7 @@ is more highly expressed in `relictum_24hpi` than in `control_24hpi`.
     d) In `control_24hpi`, 8 times more highly
 
     <!----
-    <details><summary>_Click to see the solution_</summary>
+    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
     d) It is 8 times (2^3^) more highly expressed in `control_24hpi`.
     The LFC is negative, so expression is lower in the focal level (`relictum_24hpi`)
@@ -800,19 +916,21 @@ is more highly expressed in `relictum_24hpi` than in `control_24hpi`.
     </details>
     ---->
 
-2.  What would this gene's log~2~-fold change be if you had instead extracted the results with
+2.  What would this gene's log~2~-fold change and adjusted p-value be
+    if you had instead extracted the results with
     `contrast = c("group", "control_24hpi", "relictum_24hpi")`?
 
-    a) `-3`
-    b) `3`
-    c) `-0.33`
-    d) `-8`
+    a) LFC `3`, with the same adjusted p-value
+    b) LFC `3`, with a different adjusted p-value
+    c) LFC `-3`, with the same adjusted p-value
+    d) LFC `0.33`, with the same adjusted p-value
 
     <!----
-    <details><summary>_Click to see the solution_</summary>
+    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-    b) It would be `3`: swapping the focal and reference levels flips the sign of every LFC
-    (but doesn't change the p-values).
+    a) Swapping the focal and reference levels flips the sign of every LFC.
+    But it's still the same comparison between the same two groups,
+    so the p-values don't change.
 
     </details>
     ---->
@@ -820,14 +938,30 @@ is more highly expressed in `relictum_24hpi` than in `control_24hpi`.
 
 ### Numbers of Differentially Expressed Genes (DEGs)
 
-How many adjusted p-values were less than 0.05 (i.e., significant)?
+How many genes have an adjusted p-value below 0.05 (i.e., are significant)?
+The DESeq2 results table is not a regular data frame,
+so tidyverse functions don't work with it directly.
+Let's first turn it into a data frame that we'll also use for plotting below:
 
 ```{r}
-# (We need 'na.rm = TRUE' because some adjusted p-values are 'NA')
-sum(res_rc24$padj < 0.05, na.rm = TRUE)
+res_df <- res |>
+  # 1. Convert it to a regular data frame:
+  as.data.frame() |>
+  # 2. Turn the row names (gene IDs) into a column:
+  rownames_to_column("gene_id") |>
+  # 3. Remove genes with an NA adjusted p-value:
+  drop_na(padj) |>
+  # 4. Add a column that indicates whether each gene is a DEG:
+  mutate(DEG = padj < 0.05)
 ```
 
-So, we found `r sum(res_rc24$padj < 0.05, na.rm = TRUE)` Differentially Expressed Genes
+Now, we can count the genes with `count()`:
+
+```{r}
+res_df |> count(DEG)
+```
+
+So, we found `r sum(res_df$DEG)` Differentially Expressed Genes
 (**DEG**s) for this specific pairwise comparison.
 
 <hr style="height:1pt; visibility:hidden;" />
@@ -846,9 +980,9 @@ The paper's Table 1 reports the number of DEGs for a variety of comparisons.
 How does the number of DEGs we just got compare to what they found in the paper for
 this comparison?
 
-<details><summary>_Click to see the solution_</summary>
+<details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
-We found `r sum(res_rc24$padj < 0.05, na.rm = TRUE)` DEGs,
+We found `r sum(res_df$DEG)` DEGs,
 while the paper reports 645 DEGs for *P. relictum* vs. controls at 24 hpi.
 So, we found somewhat more DEGs, but the numbers are in the same ballpark.
 
@@ -870,21 +1004,8 @@ A volcano plot is a type of scatter plot that has **one point per gene**, with t
 - log~2~-fold change (effect size) along the x-axis
 - adjusted p-value (significance) along the y-axis
 
-First, prepare the results table for plotting:
-
-```{r}
-res_df <- res_rc24 |>
-  # 1. Convert it to a regular data frame:
-  as.data.frame() |>
-  # 2. Turn the row names (gene IDs) into a column:
-  rownames_to_column("gene_id") |>
-  # 3. Remove genes with an NA adjusted p-value:
-  filter(!is.na(padj)) |>
-  # 4. Add a column that indicates whether each gene is a DEG:
-  mutate(DEG = padj < 0.05)
-```
-
-Now, create the plot:
+We'll use the `res_df` data frame we created above,
+coloring the points by its `DEG` column:
 
 ::: {.callout-tip appearance="simple"}
 We plot `-log10(padj)` to turn small p-values into large numbers:
@@ -922,7 +1043,7 @@ and a low adjusted p-value puts them near the top.
 ::: callout-warning
 #### Outliers!
 The volcano plot above shows a gene with a very high log~2~-fold change (\> 20).
-In [Exercises 1 and 2 in this week's exercises](w15_exercises.qmd#exercise-1-volcano-plots-and-outliers),
+In [this week's exercises](w15_exercises.qmd#exercise-1-volcano-plots-and-outliers),
 you'll see why it's important to plot the expression levels of individual genes.
 :::
 
@@ -930,24 +1051,26 @@ you'll see why it's important to plot the expression levels of individual genes.
 
 You'll often want to save the results of your DE analysis for further exploration
 and visualization.
-Here, we'll create an output directory,
-and then save the results table to it with `write_tsv()`.
-Like for the volcano plot, we first move the gene IDs from the row names
+Here, we'll save the results table to the output dir we created at the start,
+using `write_tsv()`.
+We'll save the full results table (including genes with `NA` p-values)
+rather than `res_df`.
+Like for `res_df`, we first move the gene IDs from the row names
 into a column, because `write_tsv()` doesn't save row names:
 
 ```{r, eval=FALSE}
-# Create the output directory if it doesn't exist yet
-dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
-
 # Save the results table to a tab-separated file
-res_rc24 |>
+res |>
   as.data.frame() |>
   rownames_to_column("gene_id") |>
   write_tsv(res_file)
 ```
 
 Because this week's exercises build on the DESeq2 object,
-let's also save that object to a file:
+let's also save that object to a file.
+`write_tsv()` only works for data frames,
+but `saveRDS()` can save any R object to an `.rds` file,
+which you can load back into R with `readRDS()`:
 
 ```{r, eval=FALSE}
 saveRDS(dds, dds_file)

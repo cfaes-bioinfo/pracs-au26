@@ -79,6 +79,15 @@ go over those again.
    # This can be done with the readRDS() function:
    dds <- readRDS("results/DE/dds.rds")
 
+   # Turn the 'time' and 'treatment' metadata columns into factors,
+   # so that 24 hpi and the controls come first in plots
+   # (`dds$time` gets the 'time' column of the metadata in the DESeq2 object)
+   dds$time <- factor(dds$time, levels = c("24hpi", "10dpi"))
+   dds$treatment <- factor(
+     dds$treatment,
+     levels = c("control", "cathemerium", "relictum")
+   )
+
    # Recreate some other objects from the lecture
    meta <- as.data.frame(colData(dds))
    dds_vst <- varianceStabilizingTransformation(dds)
@@ -89,7 +98,7 @@ go over those again.
    res_df <- res_rc24 |>
      as.data.frame() |>
      rownames_to_column("gene_id") |>
-     filter(!is.na(padj)) |>
+     drop_na(padj) |>
      mutate(DEG = padj < 0.05)
    ```
 
@@ -99,6 +108,11 @@ library(pheatmap)
 library(tidyverse)
 
 dds <- readRDS(here::here("assets/week15/dds.rds"))
+dds$time <- factor(dds$time, levels = c("24hpi", "10dpi"))
+dds$treatment <- factor(
+  dds$treatment,
+  levels = c("control", "cathemerium", "relictum")
+)
 meta <- as.data.frame(colData(dds))
 dds_vst <- varianceStabilizingTransformation(dds)
 res_rc24 <- results(
@@ -108,7 +122,7 @@ res_rc24 <- results(
 res_df <- res_rc24 |>
   as.data.frame() |>
   rownames_to_column("gene_id") |>
-  filter(!is.na(padj)) |>
+  drop_na(padj) |>
   mutate(DEG = padj < 0.05)
 ```
 
@@ -421,7 +435,7 @@ DESeq2's `plotPCA()` function by default uses only the 500 genes with the highes
 
    What does change is the percentage of variance explained by PC1,
    which goes down as more genes are included
-   (from 94% with 100 genes, to 85% with 500, to 66% with 5,000).
+   (from 95% with 100 genes, to 86% with 500, to 69% with 5,000).
    That's because the additional genes vary less among samples,
    and their variation is less strongly tied to time point.
    With 5,000 genes, the samples within each group are also more spread out,
@@ -733,8 +747,18 @@ your `w15_exercises.qmd` into a nicely formatted report.
 
    <details><summary>{{< fa check-circle >}} &nbsp; _Click to see the solution_</summary>
 
+   First, store the number of DEGs in a variable in a code chunk:
+
+   ````markdown
+   ```{{r}}
+   n_deg <- res_df |> filter(DEG) |> nrow()
+   ```
+   ````
+
+   Then, refer to that variable in your text:
+
    ```markdown
-   We found `r "\x60r sum(res_rc24$padj < 0.05, na.rm = TRUE)\x60"` DEGs
+   We found `r "\x60r n_deg\x60"` DEGs
    for the relictum vs. control comparison at 24 hpi.
    ```
 
