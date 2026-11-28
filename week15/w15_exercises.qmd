@@ -79,17 +79,22 @@ go over those again.
    # This can be done with the readRDS() function:
    dds <- readRDS("results/DE/dds.rds")
 
-   # Turn the 'time' and 'treatment' metadata columns into factors,
-   # so that 24 hpi and the controls come first in plots
-   # (`dds$time` gets the 'time' column of the metadata in the DESeq2 object)
-   dds$time <- factor(dds$time, levels = c("24hpi", "10dpi"))
-   dds$treatment <- factor(
-     dds$treatment,
-     levels = c("control", "cathemerium", "relictum")
-   )
+   # Get the metadata from the DESeq2 object, and turn the 'time' and 'treatment'
+   # columns into factors, so that 24 hpi and the controls come first in plots
+   meta <- as.data.frame(colData(dds)) |>
+     mutate(
+       time = factor(time, levels = c("24hpi", "10dpi")),
+       treatment = factor(
+         treatment,
+         levels = c("control", "cathemerium", "relictum")
+       )
+     )
+
+   # Put the updated metadata back into the DESeq2 object
+   # (this needs DESeq2's own data frame format, hence DataFrame())
+   colData(dds) <- DataFrame(meta)
 
    # Recreate some other objects from the lecture
-   meta <- as.data.frame(colData(dds))
    dds_vst <- varianceStabilizingTransformation(dds)
    res_rc24 <- results(
      dds,
@@ -108,12 +113,15 @@ library(pheatmap)
 library(tidyverse)
 
 dds <- readRDS(here::here("assets/week15/dds.rds"))
-dds$time <- factor(dds$time, levels = c("24hpi", "10dpi"))
-dds$treatment <- factor(
-  dds$treatment,
-  levels = c("control", "cathemerium", "relictum")
-)
-meta <- as.data.frame(colData(dds))
+meta <- as.data.frame(colData(dds)) |>
+  mutate(
+    time = factor(time, levels = c("24hpi", "10dpi")),
+    treatment = factor(
+      treatment,
+      levels = c("control", "cathemerium", "relictum")
+    )
+  )
+colData(dds) <- DataFrame(meta)
 dds_vst <- varianceStabilizingTransformation(dds)
 res_rc24 <- results(
   dds,
