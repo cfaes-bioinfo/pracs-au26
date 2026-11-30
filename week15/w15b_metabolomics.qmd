@@ -30,6 +30,9 @@ other-links:
   - text: "Week 15 overview"
     icon: check2-all
     href: w15_overview.html
+  - text: "w15a: RNA-seq count data"
+    icon: book
+    href: w15a_rnaseq.html
   - text: "Week 15 exercises"
     icon: pencil
     href: w15_exercises.html
@@ -43,11 +46,11 @@ language:
 
 <hr style="height:10pt; visibility:hidden;" />
 
-# Introduction
+## Introduction
 
 Today we will be going through a general metabolomic analysis workflow. If you want to refer back to the metabolomics lecture, you can find it [here](w15b_metabolomics-lecture.qmd).
 
-## Overview & learning goals
+### Overview & learning goals
 
 After collecting raw spectral data from a high resolution mass spectrometer, tools to deconvolute the spectra into peaks and then into a feature table will be conducted. Today, you will use such a feature table to:
 
@@ -61,93 +64,76 @@ After collecting raw spectral data from a high resolution mass spectrometer, too
 - Apply several multivariate methods: k-means clustering, hierarchical clustering,
   PLS-DA, and random forest
 
-## Setting up
+### Setting up
 
-1. Open Positron and connect to OSC with your personal dir open,
-   [like in week 12](/week12/w12b_r-basics.qmd#setup-starting-positron-and-connecting-to-osc).
-2. In the terminal, navigate to your `week15` folder,
-   and copy today's Quarto document into it:
+1. Open Positron and connect to OSC with your `week15` dir open.
+
+2. In the terminal, copy today's Quarto document into your folder:
 
    ```bash
-   cp /fs/ess/PAS3493/share/week15/w15a_template.qmd week15/week15b.qmd
+   cp /fs/ess/PAS3493/share/week15/w15a_template.qmd week15b.qmd
    ```
 
-3. [Open the `week15` folder in Positron](/week12/w12b_r-basics.qmd#working-directory-and-opening-a-folder),
-   and then open `week15b.qmd`.
-   Its headings match this page's sections,
-   and it already has most of today's code,
+   Its headings match this page's sections, and it already has most of today's code,
    but some chunks are empty: you'll write that code yourself as we go.
 
-# Today's R packages
+## Today's R packages
 
-## Bioconductor packages
-
-You learned that `install.packages()` allows you to install R packages.
-However, this only works for packages in the R package repository CRAN,
-and not all packages are on CRAN.
-
-In particular, many packages for omics data analysis are instead available
-via [Bioconductor {{< fa external-link >}}](https://bioconductor.org/){target="_blank"},
-a package repository for high-throughput biological data analysis.
-That's why the code you ran in
-[week 14](/week14/w14a_quarto.qmd#install-packages-for-week-15)
-installed DESeq2 with `BiocManager::install()`.
-
-::: {.callout-note collapse="true"}
-### Haven't installed the packages yet? _(Click to expand)_
-
-Since you installed `BiocManager` previous, you can run the code below to download the package `ropls` which is also from Bioconducter. 
-
-```{r, eval=FALSE}
-BiocManager::install("ropls")
-```
-:::
-
-## Load the packages
+### Load the packages
 
 Now, load the packages we'll use today:
 
-```{r}
+```{r, message=FALSE, warning=FALSE}
 library(factoextra) # visualizing PCA results
 library(glue) # for easy pasting
 library(plotly) # quick interactive plots
-library(proxyC) # more efficient large matrices
-library(data.table) # easy transposing
 library(janitor) # for cleaning names and checking duplicates
 library(notame) # for collapsing ions coming from the same metabolite
-library(doParallel) # for parallelizing notame specifically
 library(patchwork) # for making multi-panel plots
 library(rstatix) # for additional univariate functionality
-library(philentropy) # for hierarchical clustering
 library(ggdendro) # for hierarchical clustering plotting
 library(ropls) # for pls
 library(randomForest) # for random forest
 library(caret) # for random forest confusion matrices
-
-# this is at the end hoping that the default select will be that from dplyr
 library(tidyverse) # for everything
 ```
 
+```{r, echo=FALSE}
+# Removed - not actually used:
+#library(data.table) # easy transposing
+#library(proxyC) # more efficient large matrices
+#library(doParallel) # for parallelizing notame specifically
+#library(philentropy) # for hierarchical clustering
+```
+
 ::: {.callout-note collapse="true"}
-### Why we load the tidyverse last _(Click to expand)_
+#### Haven't installed the packages yet? _(Click to expand)_
 
-As you saw [in week 13](/week13/w13a_data-wrangling.qmd#the-tidyverse),
-when two packages have a function with the same name,
-the package that was loaded last "masks" the function from the other package.
+Install the packages from CRAN:
 
-Many of our packages load several other packages,
-and these have functions with the same names as tidyverse functions,
-such as `count()` from the matrixStats package.
-If we had loaded the tidyverse first, `count()` would run the matrixStats version.
-Because we will use tidyverse functions like `count()`,
-and not these other packages' versions, we load the tidyverse last.
+```{r, eval=FALSE}
+install.packages(c(
+  "factoextra",
+  "plotly",
+  "janitor",
+  "patchwork",
+  "rstatix",
+  "ggdendro",
+  "randomForest",
+  "caret"
+))
+```
 
-Regardless of the loading order, you can always use prefixing to specify which
-package's function you want to use: for example,
-`dplyr::count()` to explicitly use the dplyr version.
+Then install the two Bioconductor packages with `BiocManager`,
+which you installed previously:
+
+```{r, eval=FALSE}
+BiocManager::install(c("notame", "ropls"))
+```
+
 :::
 
-## Set a plot theme and colors
+### Set a plot theme and colors
 
 To keep all of our plots consistent,
 we set one theme and one color palette now, and reuse them throughout.
@@ -155,19 +141,27 @@ we set one theme and one color palette now, and reuse them throughout.
 ```{r}
 theme_set(theme_minimal(base_size = 13))
 
-tomato_cols <- c(OH8243 = "#FFFFCCFF", # light yellow
-                 HATS = "#FD8D3CFF", # orangey
-                 LA2213 = "#800026FF", # dark red
-                 QC = "grey60")
+tomato_cols <- c(
+  OH8243 = "#FFFFCCFF", # light yellow
+  HATS = "#FD8D3CFF", # orangey
+  LA2213 = "#800026FF", # dark red
+  QC = "grey60"
+)
 
 # the columns in our data that describe samples (i.e., provide metadata)
 # rather than features
-meta_cols <- c("sample_name", "sample_or_qc", "group", "rep_or_plot", "run_order")
+meta_cols <- c(
+  "sample_name",
+  "sample_or_qc",
+  "group",
+  "rep_or_plot",
+  "run_order"
+)
 ```
 
-# Read in the data
+## Read in the data
 
-## The feature table
+### The feature table
 
 For our metabolomic analysis, we have only one input file: our **feature table**.
 This table comes directly out of software (in this case, I used the open source software [MZmine {{< fa external-link >}}](https://mzio.io/mzmine/){target="_blank"}) that we use to deconvolute raw spectral data into something we can analyze.
@@ -197,8 +191,7 @@ We can then read the file in with `read_csv()`.
 
 ```{r}
 #| eval: false
-metabdata <- read_csv(file = feature_table_osc,
-                      col_names = TRUE) # has headers
+metabdata <- read_csv(file = feature_table_osc, col_names = TRUE) # has headers
 ```
 
 ```{r}
@@ -206,8 +199,7 @@ metabdata <- read_csv(file = feature_table_osc,
 # using this for reading in on the website which is not generated on OSC
 feature_table_local <- "../assets/week15/01_Feature_list_MZmine_2560.csv"
 
-metabdata <- read_csv(file = feature_table_local,
-                      col_names = TRUE) # has headers
+metabdata <- read_csv(file = feature_table_local, col_names = TRUE) # has headers
 ```
 
 And take a look at it.
@@ -242,17 +234,16 @@ colnames(metabdata)
 
 <details class="details-quiz"><summary>How many treatment groups does the experiment have?</summary>
 
---
-There are three different types of tomatoes, OH8243, HATS, and LA2213. We also have our quality control (QC) and process blank (PB) samples. 
---
+There are three different types of tomatoes, OH8243, HATS, and LA2213. We also have our quality control (QC) and process blank (PB) samples.
+
 </details>
 
 <hr style="height:1pt; visibility:hidden;" />
 
-# Clean up the data
+## Clean up the data
 
-## Retention time filter
-You might have deconvoluted more data than you plan to use in your analysis.  For example, you may want to exclude the first bit and last bit of your run, since you do not expect to have good reproducibility in those areas. 
+### Retention time filter
+You might have deconvoluted more data than you plan to use in your analysis.  For example, you may want to exclude the first bit and last bit of your run, since you do not expect to have good reproducibility in those areas.
 
 In this case, when deconvoluting in MZmine, I set to only include the features that elute during the gradient of our method, which here is between 0.5-7.5 min of this 10 min run, so this isn't necessary. Let's still check what retention times we have in our dataset.
 
@@ -260,10 +251,10 @@ In this case, when deconvoluting in MZmine, I set to only include the features t
 range(metabdata$`row retention time`)
 ```
 
-Our data is already filtered for our desired retention time range, so we don't need to do anything. 
+Our data is already filtered for our desired retention time range, so we don't need to do anything.
 
 ::: {.callout-tip collapse="true"}
-### Code to filter by retention time _(Click to expand)_
+#### Code to filter by retention time _(Click to expand)_
 
 Here is code you could use if you needed to filter:
 
@@ -280,14 +271,12 @@ dim(metabdata_RTfilt)
 ```
 :::
 
-## Create a feature identifier
+### Create a feature identifier
 
 This creates a unique identifier for each feature by combining its mass-to-charge ratio (*m*/*z*) and its retention time (RT). We are also giving our columns easier to use names.
 ```{r}
 MZ_RT <- metabdata |>
-  rename(mz = `row m/z`,
-         rt = `row retention time`,
-         row_ID = `row ID`) |>
+  rename(mz = `row m/z`, rt = `row retention time`, row_ID = `row ID`) |>
   unite(mz_rt, c(mz, rt), remove = FALSE) |> # Combine m/z & rt with _ in between
   select(row_ID, mz, rt, mz_rt, everything()) # reorder and move row_ID to front
 
@@ -295,9 +284,9 @@ MZ_RT <- metabdata |>
 MZ_RT[1:8, 1:8]
 ```
 
-## Clean up sample names
+### Clean up sample names
 
-We are using [`str_remove()`](https://stringr.tidyverse.org/reference/str_remove.html) to remove some information we do not need in our sample names.  
+We are using [`str_remove()`](https://stringr.tidyverse.org/reference/str_remove.html) to remove some information we do not need in our sample names.
 ```{r}
 # remove stuff from the end of file names, ".mzML Peak height"
 new_col_names <- str_remove(colnames(MZ_RT), fixed(".mzML Peak height"))
@@ -311,7 +300,7 @@ What are our column names now?
 colnames(MZ_RT)
 ```
 
-## Filter features
+### Filter features
 
 Feature tables from deconvolution software usually contain some features that are noise, artifacts, or contamination. Over the next several steps, we will progressively remove them.
 ```{mermaid, include=FALSE}
@@ -326,20 +315,19 @@ flowchart LR
 To keep track of how many features we lose at each step, we use a small helper function and a running table.
 
 ```{r}
-tracker <- tibble(step = "Raw feature table",
-                  n_features = nrow(MZ_RT))
+tracker <- tibble(step = "Raw feature table", n_features = nrow(MZ_RT))
 
 track <- function(tracker, step, n_features) {
   bind_rows(tracker, tibble(step = step, n_features = n_features))
 }
 ```
 
-## Check for duplicates
+### Check for duplicates
 
 Sometimes you end up with duplicate data after deconvolution with MZmine.
 Here, we check for complete, perfect duplicates (meaning every column is identical).
 The function `get_dupes()` is from the package `janitor`.
-We don't want `row_ID` to be considered here, since it is unique per row. 
+We don't want `row_ID` to be considered here, since it is unique per row.
 ```{r}
 get_dupes(MZ_RT |> select(-row_ID))
 ```
@@ -348,7 +336,7 @@ We have no exact duplicate, this is great!
 
 
 ::: {.callout-tip collapse="true"}
-### Code to remove duplicates _(Click to expand)_
+#### Code to remove duplicates _(Click to expand)_
 
 If you did have duplicates, you could keep one copy of each like this:
 
@@ -367,11 +355,11 @@ nrow(MZ_RT) - nrow(MZ_RT_nodupes)
 tracker <- track(tracker, "After removing duplicates", nrow(MZ_RT))
 
 # print tracker
-tracker |> distinct() 
+tracker |> distinct()
 ```
 
 
-# Filtering using the QC samples
+## Filtering using the QC samples
 
 QC samples are a pooled mix of all samples that are run repeatedly throughout the run. Because they are all the same, we expect to measure the same features in every QC. Here, we keep only features that are detected in 100% of QCs. You could change this parameter based on your data.
 
@@ -391,14 +379,14 @@ nrow(MZ_RT) - nrow(MZ_RT_QCs)
 tracker <- track(tracker, "Present in all QCs", nrow(MZ_RT_QCs))
 
 # print tracker
-tracker |> distinct() 
+tracker |> distinct()
 ```
 
-## Filter on QC CV
+### Filter on QC CV
 
 Here we are removing features that have a CV of more than 30% in the QCs.  The rationale is that if a feature cannot be reproducibly measured in samples that are all the same, it should not be included in our analysis.
 
-### A function for the coefficient of variation
+#### A function for the coefficient of variation
 
 Base R does not have a function to calculate the coefficient of variation (CV), which is the standard deviation divided by the mean, so let's write one.
 
@@ -411,7 +399,7 @@ cv <- function(x) {
 ```{r}
 # calculate CV row-wise for our samples
 MZ_RT_QCs_CV <- MZ_RT_QCs |>
-  rowwise() |> 
+  rowwise() |>
   mutate(
     coeff_var = cv(c_across(-mz_rt))
   )
@@ -426,7 +414,7 @@ How many features did I remove with this CV filtering?
 nrow(MZ_RT_QCs_CV) - nrow(MZ_RT_QCs_CVfilt)
 ```
 
-## Merge back the rest of the data
+### Merge back the rest of the data
 
 `MZ_RT_QCs_CVfilt` only contains the QCs, We want to keep only the rows that are present in this df, and then merge back all of the other samples present in `MZ_RT`.  We will do this by creating a vector that has the mz_rt features we want to keep, and then using `filter()` and `%in%` to keep only features that are a part of this list.
 ```{r}
@@ -450,7 +438,7 @@ tracker <- track(tracker, "Present in all QCs, QC CV <= 30%", nrow(MZ_RT_filt))
 tracker
 ```
 
-# Removing features from the process blanks
+## Removing features from the process blanks
 
 We want to remove features that are present in our process blanks as they are not coming from compounds present in our samples.  In this dataset, there are three process blanks (a sample that includes all the extraction materials, minus the sample, here the tomato was replaced by mass with water) has "PB" in the sample name.
 ```{r}
@@ -475,9 +463,11 @@ and `pick()` selects the columns we want to average.
 
 ```{r}
 MZ_RT_filt_PB <- MZ_RT_filt |>
-  mutate(avg_height_QC = rowMeans(pick(contains("QC", ignore.case = FALSE))),
-         avg_height_PB = rowMeans(pick(contains("PB", ignore.case = FALSE))),
-         fold_higher_in_QC = avg_height_QC / avg_height_PB)
+  mutate(
+    avg_height_QC = rowMeans(pick(contains("QC", ignore.case = FALSE))),
+    avg_height_PB = rowMeans(pick(contains("PB", ignore.case = FALSE))),
+    fold_higher_in_QC = avg_height_QC / avg_height_PB
+  )
 
 MZ_RT_filt_PB |>
   select(row_ID, mz_rt, avg_height_QC, avg_height_PB, fold_higher_in_QC) |>
@@ -491,7 +481,11 @@ We also keep features where `fold_higher_in_QC` is `Inf`. An `Inf` means the fea
 MZ_RT_filt_PBremoved <- MZ_RT_filt_PB |>
   filter(fold_higher_in_QC > 10 | is.infinite(fold_higher_in_QC)) |>
   # remove the process blanks and the columns we added to help with filtering
-  select(-contains("PB", ignore.case = FALSE), -avg_height_QC, -fold_higher_in_QC)
+  select(
+    -contains("PB", ignore.case = FALSE),
+    -avg_height_QC,
+    -fold_higher_in_QC
+  )
 
 # how many features did we remove?
 nrow(MZ_RT_filt) - nrow(MZ_RT_filt_PBremoved)
@@ -512,7 +506,7 @@ tracker
 
 
 
-# Summary of filtering
+## Summary of filtering
 
 ```{r}
 tracker |>
@@ -520,7 +514,7 @@ tracker |>
   knitr::kable(col.names = c("Step", "Features remaining", "Features removed"))
 ```
 
-## Save your file
+### Save your file
 
 Now you have a table of the features present in your samples,
 after filtering on QC reproducibility and removing process blank features,
@@ -531,11 +525,13 @@ You might save this so you don't have to repeat these steps.
 #| eval: false
 dir.create("data", showWarnings = FALSE)
 
-write_csv(MZ_RT_filt_PBremoved,
-          glue("data/02_post_filtering_{nrow(MZ_RT_filt_PBremoved)}.csv"))
+write_csv(
+  MZ_RT_filt_PBremoved,
+  glue("data/02_post_filtering_{nrow(MZ_RT_filt_PBremoved)}.csv")
+)
 ```
 
-# Prepare data for analysis
+## Prepare data for analysis
 
 Take a quick look at our data:
 
@@ -551,57 +547,75 @@ MZ_RT_filt_PBremoved <- MZ_RT_filt_PBremoved |>
   mutate(across(-c(row_ID, mz, rt, mz_rt), ~ na_if(.x, 0)))
 ```
 
-## Transpose the data
+### Transpose the data
 
 Right now, samples are in columns and features are in rows. For most analyses we want the opposite: samples in rows and features in columns. We transpose the data using `t()`. This only works on a matrix, so we first move `mz_rt` into the row names so that everything left is numeric.
 
 ```{r}
 # transpose the data
 metab_t <- MZ_RT_filt_PBremoved |>
-  select(mz_rt, contains(c("HATS", "OH", "LA2213", "QC"))) |>  #mz_rt and samples 
-  pivot_longer(cols = -mz_rt,      # samples become rows
-               names_to = "sample_name",
-               values_to = "intensity") |>
-  pivot_wider(names_from = mz_rt,  # features become columns
-              values_from = intensity)
+  select(mz_rt, contains(c("HATS", "OH", "LA2213", "QC"))) |> #mz_rt and samples
+  pivot_longer(
+    cols = -mz_rt, # samples become rows
+    names_to = "sample_name",
+    values_to = "intensity"
+  ) |>
+  pivot_wider(
+    names_from = mz_rt, # features become columns
+    values_from = intensity
+  )
 
 metab_t[1:10, 1:10]
 ```
 
-## Add sample metadata
+### Add sample metadata
 
 Our sample names contain the metadata: for example, `OH8243_811_028`. The first part is the tomato type (here, OH8243 is the variety), the second is a plot code (here, 811) for the tomatoes, and a replicate code for hte QCs, and the last is the run orde (here, 028 or ther 28th sample run).
 
 We extract these into their own columns, and add a new column indicating whether a sample is a "sample" or a "QC". (The process blanks were already removed.)
 ```{r}
 metab_plus <- metab_t |>
-  mutate(sample_or_qc = if_else(str_detect(sample_name, "QC"), 
-                                true = "QC", false = "Sample")) |>
-  separate_wider_delim(cols = sample_name, delim = "_",
-                       names = c("group", "rep_or_plot", "run_order"),
-                       cols_remove = FALSE) |>
+  mutate(
+    sample_or_qc = if_else(
+      str_detect(sample_name, "QC"),
+      true = "QC",
+      false = "Sample"
+    )
+  ) |>
+  separate_wider_delim(
+    cols = sample_name,
+    delim = "_",
+    names = c("group", "rep_or_plot", "run_order"),
+    cols_remove = FALSE
+  ) |>
   select(all_of(meta_cols), everything()) |>
-  mutate(sample_or_qc = as.factor(sample_or_qc),
-         group = factor(group, levels = c("OH8243", "HATS", "LA2213", "QC")),
-         run_order = as.numeric(run_order))
+  mutate(
+    sample_or_qc = as.factor(sample_or_qc),
+    group = factor(group, levels = c("OH8243", "HATS", "LA2213", "QC")),
+    run_order = as.numeric(run_order)
+  )
 
 # how does it look
 metab_plus[1:5, 1:8]
 ```
 
-## Wide to long
+### Wide to long
 
 Some analyses and plots work best with long (tidy) data. Here we pivot to long format, and then also add separate columns for m/z and RT.
 
 ```{r}
 metab_plus_long <- metab_plus |>
-  pivot_longer(cols = -all_of(meta_cols), # everything that isn't metadata
-               names_to = "mz_rt",
-               values_to = "rel_abund") |>
-  separate_wider_delim(cols = mz_rt,
-                       delim = "_",
-                       names = c("mz", "rt"),
-                       cols_remove = FALSE) |>
+  pivot_longer(
+    cols = -all_of(meta_cols), # everything that isn't metadata
+    names_to = "mz_rt",
+    values_to = "rel_abund"
+  ) |>
+  separate_wider_delim(
+    cols = mz_rt,
+    delim = "_",
+    names = c("mz", "rt"),
+    cols_remove = FALSE
+  ) |>
   mutate(across(.cols = c(mz, rt), .fns = as.numeric)) # make mz and rt numeric
 
 glimpse(metab_plus_long)
@@ -612,18 +626,22 @@ We will do this wide-to-long conversion several more times, so let's put it in a
 ```{r}
 make_long <- function(wide_df) {
   wide_df |>
-    pivot_longer(cols = -all_of(meta_cols),
-                 names_to = "mz_rt",
-                 values_to = "rel_abund") |>
-    separate_wider_delim(cols = mz_rt,
-                         delim = "_",
-                         names = c("mz", "rt"),
-                         cols_remove = FALSE) |>
+    pivot_longer(
+      cols = -all_of(meta_cols),
+      names_to = "mz_rt",
+      values_to = "rel_abund"
+    ) |>
+    separate_wider_delim(
+      cols = mz_rt,
+      delim = "_",
+      names = c("mz", "rt"),
+      cols_remove = FALSE
+    ) |>
     mutate(across(.cols = c(mz, rt), .fns = as.numeric))
 }
 ```
 
-# Data summaries
+## Data summaries
 
 Many of the summaries below describe features, so we first will make a table with one row per feature.
 
@@ -657,43 +675,49 @@ What does our data coverage across m/z and RT look like?
 features_distinct |>
   ggplot(aes(x = rt, y = mz)) +
   geom_point(alpha = 0.3) +
-  labs(x = "Retention time (min)",
-       y = "Mass to charge ratio (m/z)",
-       title = "m/z by retention time plot (all features)",
-       subtitle = "C18 reversed phase, positive ionization mode")
+  labs(
+    x = "Retention time (min)",
+    y = "Mass to charge ratio (m/z)",
+    title = "m/z by retention time plot (all features)",
+    subtitle = "C18 reversed phase, positive ionization mode"
+  )
 ```
 
 Distribution of masses and retention times:
 
 ::: {.panel-tabset}
 
-### Masses
+#### Masses
 
 ```{r}
 features_distinct |>
   ggplot(aes(x = mz)) +
   geom_histogram(bins = 100) +
-  labs(x = "m/z",
-       y = "Number of features",
-       title = "Distribution of features by mass")
+  labs(
+    x = "m/z",
+    y = "Number of features",
+    title = "Distribution of features by mass"
+  )
 ```
 
-### Retention times
+#### Retention times
 
 ```{r}
 features_distinct |>
   ggplot(aes(x = rt)) +
   geom_density() +
-  labs(x = "Retention time (min)",
-       y = "Density",
-       title = "Distribution of features by retention time")
+  labs(
+    x = "Retention time (min)",
+    y = "Density",
+    title = "Distribution of features by retention time"
+  )
 ```
 
 :::
 
-# Missing data
+## Missing data
 
-## Surveying missingness
+### Surveying missingness
 How many missing values are there for each feature? In this case, missing values are coded as zero.
 ```{r fig.width=6, fig.height=3}
 #| fig-width: 6
@@ -708,15 +732,17 @@ metab_plus_long <- metab_plus_long |>
 # calculate the number of missing values
 na_by_feature <- metab_plus_long |>
   group_by(mz_rt) |>
-  summarize(missing_values = sum(is.na(rel_abund))) 
+  summarize(missing_values = sum(is.na(rel_abund)))
 
 # plot
 na_by_feature |>
   ggplot(aes(x = missing_values)) +
   geom_histogram(binwidth = 1) +
-  labs(title = "Number of missing values for each feature",
-       x = "Number of missing values",
-       y = "How many features have that \nmany missing values")
+  labs(
+    title = "Number of missing values for each feature",
+    x = "Number of missing values",
+    y = "How many features have that \nmany missing values"
+  )
 ```
 
 How many features have no missing values?
@@ -736,16 +762,18 @@ na_by_sample <- metab_plus_long |>
 na_by_sample |>
   ggplot(aes(x = missing_values)) +
   geom_histogram(bins = 30) +
-  labs(title = "Number of missing values for each sample",
-       x = "Number of missing values",
-       y = "How many samples have that \nmany missing values")
+  labs(
+    title = "Number of missing values for each sample",
+    x = "Number of missing values",
+    y = "How many samples have that \nmany missing values"
+  )
 ```
 
 Which features and which samples have the most missing values?
 
 ::: {.panel-tabset}
 
-### Features
+#### Features
 
 ```{r}
 na_by_feature |>
@@ -753,7 +781,7 @@ na_by_feature |>
   head()
 ```
 
-### Samples
+#### Samples
 
 ```{r}
 na_by_sample |>
@@ -770,7 +798,7 @@ metab_plus_long |>
   summarize(total_missing = sum(is.na(rel_abund)))
 ```
 
-## Imputing missing values
+### Imputing missing values
 This is an optional step but some downstream analyses (e.g. PCA) don't allow missing data. Here we are imputing missing data with half the lowest value observed for that feature.
 
 A feature is a column in our wide data, so we apply our function to each feature column and leave the metadata alone.
@@ -802,21 +830,21 @@ head(metab_long_meta_imputed)
 ```
 
 
-# Feature clustering with `notame`
+## Feature clustering with `notame`
 A single metabolite often shows up as several features in an LC-MS dataset:
 for example, different adducts, isotopes, and fragments. MZmine tries to take care of this problem but often it is imperfect. We want to group features that likely come from the same metabolite together, and we can do this with the package `notame`.
 You can learn more in the [notame documentation {{< fa external-link >}}](https://bioconductor.org/packages/notame){target="_blank"}.
 
-This section is a bit detailed so I"m not going to go through it in class, but I'm including all the code in this pop out below in case you want to use it in the future.  
+This section is a bit detailed so I"m not going to go through it in class, but I'm including all the code in this pop out below in case you want to use it in the future.
 
 ::: {.callout-tip collapse="true"}
-### Code to cluster features using `notame` _(Click to expand)_
+#### Code to cluster features using `notame` _(Click to expand)_
 
 Let's make a table of our features, and an m/z by retention time plot before we start.
 
 ```{r}
-features <- metab_long_meta_imputed |> 
-  distinct(mz_rt, mz, rt) |> 
+features <- metab_long_meta_imputed |>
+  distinct(mz_rt, mz, rt) |>
   as.data.frame()
 
 glimpse(features)
@@ -826,13 +854,17 @@ glimpse(features)
 (before_notame <- features |>
   ggplot(aes(x = rt, y = mz)) +
   geom_point(alpha = 0.3) +
-  labs(x = "Retention time (min)",
-       y = "Mass to charge ratio (m/z)",
-       title = glue("m/z by retention time plot before notame, {nrow(features)} features"),
-       subtitle = "C18 reversed phase, positive ionization mode"))
+  labs(
+    x = "Retention time (min)",
+    y = "Mass to charge ratio (m/z)",
+    title = glue(
+      "m/z by retention time plot before notame, {nrow(features)} features"
+    ),
+    subtitle = "C18 reversed phase, positive ionization mode"
+  ))
 ```
 
-### Format the data for notame
+#### Format the data for notame
 
 `notame` works on a `SummarizedExperiment` object, which bundles together three tables:
 
@@ -861,13 +893,13 @@ abund_notame <- t(data_notame)
 colnames(abund_notame) <- metab_wide_meta_imputed$sample_name
 
 # information about the features
-features_notame <- features |> 
-  transmute(Feature_ID = mz_rt,
-            mz, rt,
-            Split = "C18_pos",
-            Flag = NA_character_)
+features_notame <- features |>
+  transmute(Feature_ID = mz_rt, mz, rt, Split = "C18_pos", Flag = NA_character_)
 
-features_notame <- DataFrame(features_notame, row.names = features_notame$Feature_ID)
+features_notame <- DataFrame(
+  features_notame,
+  row.names = features_notame$Feature_ID
+)
 
 # the feature names should match between the two objects
 all(rownames(abund_notame) == rownames(features_notame))
@@ -877,13 +909,16 @@ all(rownames(abund_notame) == rownames(features_notame))
 se_notame <- SummarizedExperiment(
   assays = list(abundance = abund_notame),
   rowData = features_notame,
-  colData = DataFrame(metab_wide_meta_imputed[, meta_cols],
-                      row.names = metab_wide_meta_imputed$sample_name))
+  colData = DataFrame(
+    metab_wide_meta_imputed[, meta_cols],
+    row.names = metab_wide_meta_imputed$sample_name
+  )
+)
 
 se_notame
 ```
 
-### Cluster features
+#### Cluster features
 `cluster_features()` looks for features that are likely from the same metabolite,
 based on these criteria:
 
@@ -894,12 +929,14 @@ based on these criteria:
 - `d_thresh`: how densely connected a group of features must be to count as one cluster
 
 ```{r}
-clustered <- cluster_features(se_notame,
-                              mz_col = "mz",
-                              rt_col = "rt",
-                              rt_window = 1/60,
-                              corr_thresh = 0.9,
-                              d_thresh = 0.8)
+clustered <- cluster_features(
+  se_notame,
+  mz_col = "mz",
+  rt_col = "rt",
+  rt_window = 1 / 60,
+  corr_thresh = 0.9,
+  d_thresh = 0.8
+)
 ```
 
 The results are added to the feature information. Each feature gets a `Cluster_ID`, and the feature that represents the cluster is the one with the highest median peak intensity (`MPA`) across the samples..
@@ -913,29 +950,50 @@ Export out a list of your clusters this way you can use this later during metabo
 ```{r, echo = FALSE}
 # export clustered feature list this way you have it
 # for the website
-as.data.frame(rowData(clustered)) |> 
-  select(mz_rt = Feature_ID, mz, rt, MPA,
-         Cluster_ID, Cluster_features, Cluster_size) |> 
-  write_csv("../assets/week15/03_features_notame-clusters.csv")
+as.data.frame(rowData(clustered)) |>
+       select(
+              mz_rt = Feature_ID,
+              mz,
+              rt,
+              MPA,
+              Cluster_ID,
+              Cluster_features,
+              Cluster_size
+       ) |>
+       write_csv("../assets/week15/03_features_notame-clusters.csv")
 ```
 
 ```{r, eval = FALSE}
 # export clustered feature list this way you have it
-as.data.frame(rowData(clustered)) |> 
-  select(mz_rt = Feature_ID, mz, rt, MPA,
-         Cluster_ID, Cluster_features, Cluster_size) |> 
-  write_csv("03_features_notame-clusters.csv")
+as.data.frame(rowData(clustered)) |>
+       select(
+              mz_rt = Feature_ID,
+              mz,
+              rt,
+              MPA,
+              Cluster_ID,
+              Cluster_features,
+              Cluster_size
+       ) |>
+       write_csv("03_features_notame-clusters.csv")
 ```
 
 Let's also save it as an object in R as we are just going to work all the way through. You could also read features_notame-clusters.csv back in if you wanted to start from there.
 
 ```{r}
-features_clustered <- as.data.frame(rowData(clustered)) |> 
-  select(mz_rt = Feature_ID, mz, rt, MPA,
-         Cluster_ID, Cluster_features, Cluster_size)
+features_clustered <- as.data.frame(rowData(clustered)) |>
+  select(
+    mz_rt = Feature_ID,
+    mz,
+    rt,
+    MPA,
+    Cluster_ID,
+    Cluster_features,
+    Cluster_size
+  )
 ```
 
-### Keep one feature per cluster
+#### Keep one feature per cluster
 `compress_clusters(clustered)` keeps one feature per cluster.
 Here we do the same thing on our saved table: we keep the feature that names each cluster, plus every feature that is not part of a cluster.
 
@@ -943,21 +1001,26 @@ Here we do the same thing on our saved table: we keep the feature that names eac
 # clusters are named after the feature with the highest median peak height
 in_cluster <- str_detect(features_clustered$Cluster_ID, "^Cluster_")
 
-features_to_keep <- c(str_remove(features_clustered$Cluster_ID[in_cluster], "^Cluster_"),
-                      features_clustered$Cluster_ID[!in_cluster]) |>
+features_to_keep <- c(
+  str_remove(features_clustered$Cluster_ID[in_cluster], "^Cluster_"),
+  features_clustered$Cluster_ID[!in_cluster]
+) |>
   unique()
 
 retained_features <- features_clustered |>
   filter(mz_rt %in% features_to_keep)
 
 # how many features did we originally have after filtering?
-(n_features_before_notame <- ncol(metab_wide_meta_imputed |> select(-all_of(meta_cols))))
+(n_features_before_notame <- ncol(
+  metab_wide_meta_imputed |> select(-all_of(meta_cols))
+))
 
 # how many features got removed during clustering?
 (n_features_removed <- n_features_before_notame - nrow(retained_features))
 
 # what percentage of the original features were removed?
-((n_features_before_notame - n_features_removed)/n_features_before_notame) * 100
+((n_features_before_notame - n_features_removed) / n_features_before_notame) *
+  100
 
 # how many features do we have now?
 nrow(retained_features)
@@ -970,21 +1033,28 @@ cluster_data <- data_notame |>
   mutate(sample_name = metab_wide_meta_imputed$sample_name, .before = 1)
 
 # make a wide df
-metab_imputed_clustered_wide <- 
-  left_join(metab_wide_meta_imputed |> select(all_of(meta_cols)), cluster_data,
-            by = "sample_name") 
+metab_imputed_clustered_wide <-
+  left_join(
+    metab_wide_meta_imputed |> select(all_of(meta_cols)),
+    cluster_data,
+    by = "sample_name"
+  )
 
 dim(metab_imputed_clustered_wide) # features plus 5 metadata columns
 
 # make a long/tidy df
 metab_imputed_clustered_long <- metab_imputed_clustered_wide |>
-  pivot_longer(cols = -all_of(meta_cols), # everything that isn't metadata
-               names_to = "mz_rt",
-               values_to = "rel_abund") |>
-  separate_wider_delim(cols = mz_rt, # make separate columns for mz and rt too
-                       delim = "_",
-                       names = c("mz", "rt"),
-                       cols_remove = FALSE) |>
+  pivot_longer(
+    cols = -all_of(meta_cols), # everything that isn't metadata
+    names_to = "mz_rt",
+    values_to = "rel_abund"
+  ) |>
+  separate_wider_delim(
+    cols = mz_rt, # make separate columns for mz and rt too
+    delim = "_",
+    names = c("mz", "rt"),
+    cols_remove = FALSE
+  ) |>
   mutate(across(.cols = c("mz", "rt"), .fns = as.numeric)) # make mz and rt numeric
 ```
 
@@ -994,22 +1064,30 @@ I am going to write out our data so you can use it later without having to run t
 #| eval: false
 n_final_features <- unique(metab_imputed_clustered_long$mz_rt) |> nrow()
 
-write_csv(x = metab_imputed_clustered_long,
-          file = glue("data/04_filtered_imputed_clustered_{n_final_features}feat.csv"))
+write_csv(
+  x = metab_imputed_clustered_long,
+  file = glue("data/04_filtered_imputed_clustered_{n_final_features}feat.csv")
+)
 ```
 
 ```{r, echo = FALSE}
 # actually save locally
 n_final_features <- unique(metab_imputed_clustered_long$mz_rt) |> length()
 
-write_csv(x = metab_imputed_clustered_long,
-          file = glue("../assets/week15/04_filtered_imputed_clustered_{n_final_features}feat.csv"))
+write_csv(
+  x = metab_imputed_clustered_long,
+  file = glue(
+    "../assets/week15/04_filtered_imputed_clustered_{n_final_features}feat.csv"
+  )
+)
 ```
 :::
 
 ```{r}
 #| eval: false
-metab_imputed_clustered_long <- read_csv("/fs/ess/PAS3493/share/week15/04_filtered_imputed_clustered_1278feat.csv")
+metab_imputed_clustered_long <- read_csv(
+  "/fs/ess/PAS3493/share/week15/04_filtered_imputed_clustered_1278feat.csv"
+)
 ```
 
 If you skipped the above section, you can read in the clustered features and then filter your data to only include those features.
@@ -1021,10 +1099,14 @@ Let's look at a m/z by retention time plot again after clustering.
   ggplot(aes(x = rt, y = mz)) +
   geom_point(alpha = 0.01) +
   theme_minimal() +
-  labs(x = "Retention time (min)",
-       y = "Mass to charge ratio (m/z)",
-       title = glue("m/z by retention time plot after notame, {nrow(retained_features)} features"),
-       subtitle = "C18 reverse phase, positive ionization mode"))
+  labs(
+    x = "Retention time (min)",
+    y = "Mass to charge ratio (m/z)",
+    title = glue(
+      "m/z by retention time plot after notame, {nrow(retained_features)} features"
+    ),
+    subtitle = "C18 reverse phase, positive ionization mode"
+  ))
 ```
 
 Then we can look at the two plots top to bottom to see how the clustering changed our data.
@@ -1036,16 +1118,20 @@ Now that we are complete with filtering and collapsing, let's revisit our tracke
 
 ```{r}
 # set up the tracker
-tracker <- track(tracker, "After notame", distinct(after_notame$data, mz_rt) |> nrow())
+tracker <- track(
+  tracker,
+  "After notame",
+  distinct(after_notame$data, mz_rt) |> nrow()
+)
 
 # print tracker
-tracker |> distinct() 
+tracker |> distinct()
 ```
 
-# Assessing data quality
-Now that we are done filtering and collapsing our data, let's start investigating it, first with the lens of assessing its quality. 
+## Assessing data quality
+Now that we are done filtering and collapsing our data, let's start investigating it, first with the lens of assessing its quality.
 
-## Untransformed data
+### Untransformed data
 Let's make a boxplot to see how the feature abundances look across samples. Since we will make several of these, we put the plot in a function so we can continue to use it.
 
 ```{r}
@@ -1060,26 +1146,31 @@ plot_sample_boxplots <- function(df, subtitle, by_run_order = FALSE) {
     geom_boxplot(alpha = 0.6) +
     scale_fill_manual(values = tomato_cols) +
     theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)) +
-    labs(title = "LC-MS (+) Feature Abundances by Sample",
-         subtitle = subtitle,
-         x = NULL,
-         y = "Relative abundance",
-         fill = "Group")
+    labs(
+      title = "LC-MS (+) Feature Abundances by Sample",
+      subtitle = subtitle,
+      x = NULL,
+      y = "Relative abundance",
+      fill = "Group"
+    )
 }
 ```
 
 ```{r}
 #| fig-height: 5
-plot_sample_boxplots(metab_imputed_clustered_long, subtitle = "Data is unscaled")
+plot_sample_boxplots(
+  metab_imputed_clustered_long,
+  subtitle = "Data is unscaled"
+)
 ```
 
 We can't really see anything, because the data is very right-skewed: a few features have very high abundances and most are lower.
 
-## Log2 transformation
+### Log2 transformation
 
-We will log2 transform our data as this makes the data more normally distributed and easier to visualize. We also do this after imputing since the log of zero is undefined. The process would be the same to do a log10 transformation, which would differ only by a constant. Log2 is often used in omics data because it is easy to interpret: a log2 fold change of 1 means a doubling, and a log2 fold change of -1 means halving. It is often used over log10 since a doubling is more common in biology than a 10-fold change. 
+We will log2 transform our data as this makes the data more normally distributed and easier to visualize. We also do this after imputing since the log of zero is undefined. The process would be the same to do a log10 transformation, which would differ only by a constant. Log2 is often used in omics data because it is easy to interpret: a log2 fold change of 1 means a doubling, and a log2 fold change of -1 means halving. It is often used over log10 since a doubling is more common in biology than a 10-fold change.
 ```{r}
-metab_wide_meta_imputed_log2 <- metab_imputed_clustered_wide |> 
+metab_wide_meta_imputed_log2 <- metab_imputed_clustered_wide |>
   mutate(across(-all_of(meta_cols), log2))
 
 metab_imputed_clustered_long_log2 <- make_long(metab_wide_meta_imputed_log2)
@@ -1089,17 +1180,19 @@ We can look at our data grouped by sample and ordered by run order to see if the
 
 ::: {.panel-tabset}
 
-### By sample
+#### By sample
 
 ```{r}
 #| fig-height: 5
 #| message: false
 #| warning: false
-plot_sample_boxplots(metab_imputed_clustered_long_log2,
-                     subtitle = "Data is log2 transformed")
+plot_sample_boxplots(
+  metab_imputed_clustered_long_log2,
+  subtitle = "Data is log2 transformed"
+)
 ```
 
-### By run order
+#### By run order
 
 No obvious run order effects here.
 
@@ -1107,14 +1200,16 @@ No obvious run order effects here.
 #| fig-height: 5
 #| message: false
 #| warning: false
-plot_sample_boxplots(metab_imputed_clustered_long_log2,
-                     subtitle = "Data is log2 transformed, samples in run order",
-                     by_run_order = TRUE)
+plot_sample_boxplots(
+  metab_imputed_clustered_long_log2,
+  subtitle = "Data is log2 transformed, samples in run order",
+  by_run_order = TRUE
+)
 ```
 
 :::
 
-## Pareto scaling
+### Pareto scaling
 Pareto scaling mean-centers each feature and divides it by the square root of its standard deviation. It keeps more of the original differences in absolute measurement value than autoscaling does. Pareto scaling occurs after log transformation because the scaling introduces negative numbers, which are not able to be log transformed. There is not a function in base R that does Pareto scaling, so we will write our own. We will apply this function to each feature column, leaving the metadata alone.
 
 ```{r}
@@ -1130,7 +1225,7 @@ pareto_scaled <- metab_wide_meta_imputed_log2 |>
 #| fig-height: 5
 #| message: false
 #| warning: false
-make_long(pareto_scaled) |> 
+make_long(pareto_scaled) |>
   plot_sample_boxplots(subtitle = "Data is log2 transformed and Pareto scaled")
 ```
 
@@ -1140,19 +1235,27 @@ I think here it would be fine to use the log2 transformed data or the Pareto sca
 #| eval: false
 n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
 
-write_csv(x = metab_wide_meta_imputed_log2,
-          file = glue("data/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"))
+write_csv(
+  x = metab_wide_meta_imputed_log2,
+  file = glue(
+    "data/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
+  )
+)
 ```
 
 ```{r, echo = FALSE}
 # actually save locally
 n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
 
-write_csv(x = metab_wide_meta_imputed_log2,
-          file = glue("../assets/week15/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"))
+write_csv(
+  x = metab_wide_meta_imputed_log2,
+  file = glue(
+    "../assets/week15/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
+  )
+)
 ```
 
-# Conducting analysis
+## Conducting analysis
 
 Now that we have the final feature table we will be using for our analysis, we can see what we can learn from our data.
 
@@ -1160,11 +1263,11 @@ A reminder about our design: this is the analysis of 3 different tomatoes:
 
 1. OH8243 - a processing, cultivated, commercially-available tomato
 2. LA2213 - a wild tomato
-3. HATS - a cultivated tomato that is a cross between OH8243 and LA2213. 
+3. HATS - a cultivated tomato that is a cross between OH8243 and LA2213.
 
 We have 12 biological replicates of each tomato, and 6 QC samples that are pools of each of the extracts from the tomatoes. The QCs are used to assess the reproducibility of the LC-MS analysis and to aid in filtering, and are not part of the biological comparison.
 
-## PCA
+### PCA
 
 We will use principal components analysis (PCA) to examine overall patterns of (dis)similarity among samples, helping us answer questions like:
 
@@ -1178,18 +1281,22 @@ First we will run the PCA both with and without the QCs. We will use the analysi
 
 ```{r}
 # with QCs
-pca_qc <- prcomp(metab_wide_meta_imputed_log2 |> select(-all_of(meta_cols)),
-                 center = TRUE,
-                 scale = FALSE)
+pca_qc <- prcomp(
+  metab_wide_meta_imputed_log2 |> select(-all_of(meta_cols)),
+  center = TRUE,
+  scale = FALSE
+)
 
 # without QCs
-metab_log2_noqc <- metab_wide_meta_imputed_log2 |> 
-  filter(sample_or_qc == "Sample") |> 
+metab_log2_noqc <- metab_wide_meta_imputed_log2 |>
+  filter(sample_or_qc == "Sample") |>
   droplevels()
 
-pca_noqc <- prcomp(metab_log2_noqc |> select(-all_of(meta_cols)),
-                   center = TRUE,
-                   scale = FALSE)
+pca_noqc <- prcomp(
+  metab_log2_noqc |> select(-all_of(meta_cols)),
+  center = TRUE,
+  scale = FALSE
+)
 ```
 
 How much variance is explained by each PC? Here are the first five PCs for each.
@@ -1199,7 +1306,7 @@ summary(pca_qc)$importance[, 1:5]
 summary(pca_noqc)$importance[, 1:5]
 ```
 
-### Scores
+#### Scores
 I'm going to make plotting the scores plot a function since we make it twice. Remember that the scores are the coordinates of each sample in the new PCA space, and the loadings are the coordinates of each feature in the new PCA space.
 
 ::: {.callout-note}
@@ -1211,27 +1318,35 @@ pca_scores_plot <- function(pca, meta, title) {
   # percent variance explained by PC1 and PC2
   pct <- round(summary(pca)$importance[2, 1:2] * 100, 1)
 
-  bind_cols(meta, as.data.frame(pca$x)) |> 
+  bind_cols(meta, as.data.frame(pca$x)) |>
     # the text aesthetic is the hover text used by plotly later
-    ggplot(aes(x = PC1, y = PC2, fill = group,
-               text = glue("Sample: {sample_name}<br>Tomato: {group}"))) +
+    ggplot(aes(
+      x = PC1,
+      y = PC2,
+      fill = group,
+      text = glue("Sample: {sample_name}<br>Tomato: {group}")
+    )) +
     geom_hline(yintercept = 0, linetype = "dashed") +
     geom_vline(xintercept = 0, linetype = "dashed") +
     geom_point(shape = 21, color = "black", size = 3) +
     scale_fill_manual(values = tomato_cols) +
-    labs(x = glue("PC1: {pct[1]}%"),
-         y = glue("PC2: {pct[2]}%"),
-         title = title,
-         fill = "Group")
+    labs(
+      x = glue("PC1: {pct[1]}%"),
+      y = glue("PC2: {pct[2]}%"),
+      title = title,
+      fill = "Group"
+    )
 }
 
-scores_noqc <- bind_cols(metab_log2_noqc |> select(all_of(meta_cols)),
-                         as.data.frame(pca_noqc$x))
+scores_noqc <- bind_cols(
+  metab_log2_noqc |> select(all_of(meta_cols)),
+  as.data.frame(pca_noqc$x)
+)
 ```
 
 ::: {.panel-tabset}
 
-#### With QCs
+##### With QCs
 
 A scree plot shows the variance explained by each PC:
 
@@ -1243,14 +1358,16 @@ The scores plot, made interactive with plotly so you can see who is who:
 
 ```{r}
 #| warning: false
-scores_qc_plot <- pca_scores_plot(pca_qc,
-                                  metab_wide_meta_imputed_log2 |> select(all_of(meta_cols)),
-                                  title = "PCA scores plot by tomato type, with QCs")
+scores_qc_plot <- pca_scores_plot(
+  pca_qc,
+  metab_wide_meta_imputed_log2 |> select(all_of(meta_cols)),
+  title = "PCA scores plot by tomato type, with QCs"
+)
 
 ggplotly(scores_qc_plot, tooltip = "text")
 ```
 
-#### Without QCs
+##### Without QCs
 
 ```{r}
 fviz_eig(pca_noqc)
@@ -1258,9 +1375,11 @@ fviz_eig(pca_noqc)
 
 ```{r}
 #| warning: false
-scores_noqc_plot <- pca_scores_plot(pca_noqc,
-                                    metab_log2_noqc |> select(all_of(meta_cols)),
-                                    title = "PCA scores plot by tomato type, without QCs")
+scores_noqc_plot <- pca_scores_plot(
+  pca_noqc,
+  metab_log2_noqc |> select(all_of(meta_cols)),
+  title = "PCA scores plot by tomato type, without QCs"
+)
 
 ggplotly(scores_noqc_plot, tooltip = "text")
 ```
@@ -1268,7 +1387,7 @@ ggplotly(scores_noqc_plot, tooltip = "text")
 :::
 
 ::: {.callout-note}
-#### What to look for
+##### What to look for
 
 - QCs are the same pooled sample, so they should cluster tightly. If they are spread out, there may be instrument drift.
 - If your groups separate along PC1 or PC2, that variation is associated with your treatment. This is important to remember when interpreting the loadings.
@@ -1278,14 +1397,12 @@ ggplotly(scores_noqc_plot, tooltip = "text")
 
 Here, the QCs look very tightly clustered. The figure with the QCs is good to put in the supplement of your paper to show your readers that your data is of good quality. The figure without the QCs is good to put in the main text of your paper to show that your treatment groups are separating and give your reader an overall sense of metabolic differences across your samples/groups.
 
-### Loadings 
+#### Loadings
 
 A loadings plot shows features (rather than samples). As we have over a thousand features, labeling all of them is not useful, so I am choosing here to label only the 10 features that contribute most to PC1 and PC2.
 
 ```{r}
-fviz_pca_var(pca_noqc,
-             select.var = list(contrib = 10),
-             repel = TRUE)
+fviz_pca_var(pca_noqc, select.var = list(contrib = 10), repel = TRUE)
 ```
 
 We can also make an interactive version of the loadings plot so all features can be interrogated.
@@ -1301,19 +1418,21 @@ loadings_plot <- pca_noqc$rotation |>
   geom_hline(yintercept = 0, linetype = "dashed") +
   geom_vline(xintercept = 0, linetype = "dashed") +
   geom_point() +
-  labs(x = glue("PC1: {pct_noqc[1]}%"),
-       y = glue("PC2: {pct_noqc[2]}%"),
-       title = "PCA loadings plot")
+  labs(
+    x = glue("PC1: {pct_noqc[1]}%"),
+    y = glue("PC2: {pct_noqc[2]}%"),
+    title = "PCA loadings plot"
+  )
 
 ggplotly(loadings_plot, tooltip = "text")
 ```
 
-## Univariate testing
+### Univariate testing
 
 Here we are running are running univariate tests to compare the relative abundance of each feature across our groups. We run one test for every feature, which is a lot of tests.
 
 ::: {.callout-important}
-#### Correct for multiple testing
+##### Correct for multiple testing
 
 If you run 1,000 tests at a significance level of 0.05, you expect about 50 "significant" results even if there are no real differences.
 To control for this multiple testing, we adjust our p-values with the Benjamini-Hochberg (BH) method, which controls the false discovery rate, and we use the **adjusted** p-values (`p.adj`) to to determine significance.
@@ -1322,9 +1441,9 @@ To control for this multiple testing, we adjust our p-values with the Benjamini-
 First we set up the data, we are not longer using our QCs.
 
 ```{r}
-metab_imputed_clustered_long_log2_noQC <- metab_imputed_clustered_long_log2 |> 
-  filter(group != "QC") |> 
-  droplevels() |> 
+metab_imputed_clustered_long_log2_noQC <- metab_imputed_clustered_long_log2 |>
+  filter(group != "QC") |>
+  droplevels() |>
   select(sample_name, group, mz_rt, rel_abund)
 ```
 
@@ -1332,34 +1451,38 @@ We also make a function to plot a single feature, so we can sanity check our res
 
 ```{r}
 plot_feature <- function(feature_id, groups = c("OH8243", "HATS", "LA2213")) {
-  metab_imputed_clustered_long_log2_noQC |> 
-    filter(mz_rt == feature_id, group %in% groups) |> 
+  metab_imputed_clustered_long_log2_noQC |>
+    filter(mz_rt == feature_id, group %in% groups) |>
     ggplot(aes(x = group, y = rel_abund, fill = group)) +
     geom_boxplot(outlier.shape = NA, color = "black") +
     geom_jitter(width = 0.1) +
     scale_fill_manual(values = tomato_cols) +
     theme(legend.position = "none") +
-    labs(x = "Tomato type",
-         y = "Log2 relative abundance",
-         title = glue("mz_rt: {feature_id}"))
+    labs(
+      x = "Tomato type",
+      y = "Log2 relative abundance",
+      title = glue("mz_rt: {feature_id}")
+    )
 }
 ```
 
 Let's try it out, I'm going to pull one of the features that's on the periphery of our loadings plot.
 
 ```{r}
-plot_feature(feature_id = "631.184148271558_3.3191943",
-             groups = c("OH8243", "HATS", "LA2213"))
+plot_feature(
+  feature_id = "631.184148271558_3.3191943",
+  groups = c("OH8243", "HATS", "LA2213")
+)
 ```
 
 
-## 3 groups or more, ANOVA 
+### 3 groups or more, ANOVA
 Here we test for significant differences between our three tomato groups.
 
 ```{r}
 anova_res <- metab_imputed_clustered_long_log2_noQC |>
   droplevels() |>
-  select(sample_name, group, mz_rt, rel_abund) |> 
+  select(sample_name, group, mz_rt, rel_abund) |>
   group_by(mz_rt) |>
   anova_test(rel_abund ~ group) |>
   adjust_pvalue(method = "BH") |>
@@ -1382,27 +1505,27 @@ top_anova_feature <- anova_res$mz_rt[1]
 plot_feature(top_anova_feature)
 ```
 
-This looks like a feature that is present in LA2213 but possibly absent in the other two groups (and those values are from imputation). 
+This looks like a feature that is present in LA2213 but possibly absent in the other two groups (and those values are from imputation).
 
-## Two groups: OH8243 vs. HATS
+### Two groups: OH8243 vs. HATS
 
 We compare two tomato types, here the recurrent parent (OH8243) along with its project (HATS). We can use a test that does not assume normality (Wilcoxon)
 and one that does (t-test). With only a handful of samples per group, the non-parametric test has limited power, so don't be surprised if it finds fewer features.
 
 ```{r}
-oh8243_hats <- metab_imputed_clustered_long_log2 |> 
-  filter(group %in% c("OH8243", "HATS")) |> 
-  droplevels() |> 
+oh8243_hats <- metab_imputed_clustered_long_log2 |>
+  filter(group %in% c("OH8243", "HATS")) |>
+  droplevels() |>
   # a feature that was absent in every one of these samples was imputed to a
   # single constant value, and a t-test can't be run on constant data
-  group_by(mz_rt) |> 
-  filter(sd(rel_abund) > 0) |> 
+  group_by(mz_rt) |>
+  filter(sd(rel_abund) > 0) |>
   ungroup()
 ```
 
 ::: {.panel-tabset}
 
-#### Non-parametric (Wilcoxon)
+##### Non-parametric (Wilcoxon)
 
 ```{r}
 #| warning: false
@@ -1410,8 +1533,7 @@ oh8243_hats_nonparam <- oh8243_hats |>
   group_by(mz_rt) |>
   # detailed = TRUE adds confidence intervals, but it errors for some
   # features with many tied values, so we leave it off here
-  wilcox_test(rel_abund ~ group,
-              paired = FALSE) |>
+  wilcox_test(rel_abund ~ group, paired = FALSE) |>
   adjust_pvalue(method = "BH") |> # Benjamini-Hochberg false discovery rate correction
   add_significance(p.col = "p.adj") |>
   arrange(p)
@@ -1427,26 +1549,25 @@ nrow(oh8243_hats_nonparam_sig)
 A boxplot of the feature with the smallest p-value:
 
 ```{r}
-plot_feature(feature_id = oh8243_hats_nonparam$mz_rt[1],
-             groups = c("OH8243", "HATS"))
+plot_feature(
+  feature_id = oh8243_hats_nonparam$mz_rt[1],
+  groups = c("OH8243", "HATS")
+)
 ```
 
 Write out the significantly different features:
 
 ```{r}
 #| eval: false
-write_csv(oh8243_hats_nonparam_sig,
-          file = "data/oh8243_hats_nonparam_sig.csv")
+write_csv(oh8243_hats_nonparam_sig, file = "data/oh8243_hats_nonparam_sig.csv")
 ```
 
-#### Parametric (t-test)
+##### Parametric (t-test)
 
 ```{r}
 oh8243_hats_param <- oh8243_hats |>
   group_by(mz_rt) |>
-  t_test(rel_abund ~ group,
-         paired = FALSE,
-         detailed = TRUE) |>
+  t_test(rel_abund ~ group, paired = FALSE, detailed = TRUE) |>
   adjust_pvalue(method = "BH") |>
   add_significance(p.col = "p.adj") |>
   arrange(p)
@@ -1462,21 +1583,22 @@ nrow(oh8243_hats_param_sig)
 A boxplot of the feature with the smallest p-value:
 
 ```{r}
-plot_feature(feature_id = oh8243_hats_param$mz_rt[1], 
-             groups = c("OH8243", "HATS"))
+plot_feature(
+  feature_id = oh8243_hats_param$mz_rt[1],
+  groups = c("OH8243", "HATS")
+)
 ```
 
 Write out the significantly different features:
 
 ```{r}
 #| eval: false
-write_csv(oh8243_hats_param_sig,
-          file = "data/oh8243_hats_param_sig.csv")
+write_csv(oh8243_hats_param_sig, file = "data/oh8243_hats_param_sig.csv")
 ```
 
 :::
 
-## Volcano plots
+### Volcano plots
 
 A volcano plot shows both the size of a difference (fold change) and how statistically significant it is, for every feature between two groups. First we wrangle. Because our data is log2 transformed, the difference in group means is already a log2 fold change.
 
@@ -1489,10 +1611,14 @@ oh8243_hats_FC <- metab_imputed_clustered_long_log2 |>
   mutate(log2FC = HATS - OH8243)
 
 volcano_df <- left_join(oh8243_hats_FC, oh8243_hats_param, by = "mz_rt") |>
-  mutate(neglog10p = -log10(p.adj),
-         direction = case_when(p.adj <= 0.05 & log2FC >= 1 ~ "Higher in HATS",
-                               p.adj <= 0.05 & log2FC <= -1 ~ "Higher in OH8243",
-                               .default = "Not significant"))
+  mutate(
+    neglog10p = -log10(p.adj),
+    direction = case_when(
+      p.adj <= 0.05 & log2FC >= 1 ~ "Higher in HATS",
+      p.adj <= 0.05 & log2FC <= -1 ~ "Higher in OH8243",
+      .default = "Not significant"
+    )
+  )
 
 volcano_df |>
   count(direction)
@@ -1505,16 +1631,22 @@ We highlight features with at least a 2-fold change (a log2 fold change of 1 or 
 (oh8243_hats_volcano <- volcano_df |>
   ggplot(aes(x = log2FC, y = neglog10p, fill = direction, text = mz_rt)) +
   geom_point(shape = 21, color = "black") +
-  scale_fill_manual(values = c("Higher in HATS" = unname(tomato_cols["HATS"]),
-                                "Higher in OH8243" = unname(tomato_cols["OH8243"]),
-                                "Not significant" = "grey70")) +
+  scale_fill_manual(
+    values = c(
+      "Higher in HATS" = unname(tomato_cols["HATS"]),
+      "Higher in OH8243" = unname(tomato_cols["OH8243"]),
+      "Not significant" = "grey70"
+    )
+  ) +
   geom_hline(yintercept = -log10(0.05), linetype = "dashed") +
   geom_vline(xintercept = c(-1, 1), linetype = "dashed") +
-  labs(x = "log2 fold change (HATS / OH8243)",
-       y = "-log10 adjusted p-value",
-       fill = NULL,
-       title = "OH8243 vs. HATS volcano plot",
-       caption = "Dashed lines mark a 2-fold difference between groups and a BH-adjusted p-value of 0.05"))
+  labs(
+    x = "log2 fold change (HATS / OH8243)",
+    y = "-log10 adjusted p-value",
+    fill = NULL,
+    title = "OH8243 vs. HATS volcano plot",
+    caption = "Dashed lines mark a 2-fold difference between groups and a BH-adjusted p-value of 0.05"
+  ))
 ```
 
 Make the plot interactive:
@@ -1524,14 +1656,14 @@ Make the plot interactive:
 ggplotly(oh8243_hats_volcano, tooltip = "text")
 ```
 
-## K-means clustering
+### K-means clustering
 
 K-means clustering groups samples into a number of clusters (k) that you choose, without using the sample labels. This makes it an **unsupervised analysis**. We use it to see whether our data has three natural groups. (We know there are three tomato types, so this is a check that the main variation in the data reflects them.)
 
 First we remove the metadata, and the QCs, and note we need to do this with **wide data**.
 
 ```{r}
-for_kmeans <- metab_wide_meta_imputed_log2 |> 
+for_kmeans <- metab_wide_meta_imputed_log2 |>
   filter(group != "QC") |>
   select(-all_of(meta_cols))
 ```
@@ -1557,9 +1689,11 @@ tibble(k = 1:10, wss = wss) |>
   geom_line() +
   geom_point() +
   scale_x_continuous(breaks = 1:10) +
-  labs(x = "Number of clusters",
-       y = "Within groups sum of squares",
-       title = "Elbow plot for k-means")
+  labs(
+    x = "Number of clusters",
+    y = "Within groups sum of squares",
+    title = "Elbow plot for k-means"
+  )
 ```
 
 The elbow is a little subjective, but to me it looks like 3 clusters.
@@ -1568,18 +1702,14 @@ You could try different numbers of clusters and see how that affects your result
 ```{r}
 k <- 3
 
-kmeans_3 <- kmeans(for_kmeans,
-                   centers = k,
-                   nstart = 20,
-                   iter.max = 200)
+kmeans_3 <- kmeans(for_kmeans, centers = k, nstart = 20, iter.max = 200)
 ```
 
 How do the k-means clusters compare with the tomato types?
 The cluster numbers are arbitrary, so what matters is whether each row has one big number.
 
 ```{r}
-table(kmeans_cluster = kmeans_3$cluster,
-      tomato = metab_log2_noqc$group)
+table(kmeans_cluster = kmeans_3$cluster, tomato = metab_log2_noqc$group)
 ```
 
 It looks like k-means clustering has grouped our tomatoes perfectly, which is a good sign that the main differences in our data are between tomato types.
@@ -1599,18 +1729,20 @@ scores_noqc_kmeans |>
   scale_fill_manual(values = tomato_cols) +
   scale_shape_manual(values = c(21, 22, 24)) +
   guides(fill = guide_legend(override.aes = list(shape = 21))) +
-  labs(x = glue("PC1: {pct_noqc[1]}%"),
-       y = glue("PC2: {pct_noqc[2]}%"),
-       title = "PCA scores plot with shapes indicating k-means cluster",
-       fill = "Group",
-       shape = "K-means cluster")
+  labs(
+    x = glue("PC1: {pct_noqc[1]}%"),
+    y = glue("PC2: {pct_noqc[2]}%"),
+    title = "PCA scores plot with shapes indicating k-means cluster",
+    fill = "Group",
+    shape = "K-means cluster"
+  )
 ```
 
 If the k-means clusters line up with tomato type (each color has only one shape), that tells us that the largest differences between samples are the differences between tomato types.
 
-## Hierarchical clustering
+### Hierarchical clustering
 
-Hierarchical clustering builds a tree (dendrogram) based on how similar the metabolic profile of our samples are, without you choosing the number of clusters up front. This is also an **unsupervised method**. 
+Hierarchical clustering builds a tree (dendrogram) based on how similar the metabolic profile of our samples are, without you choosing the number of clusters up front. This is also an **unsupervised method**.
 
 We calculate Euclidean distances between samples, and then cluster using Ward's method. Ward's method minimizes the increase in within-cluster variance when merging, and works well for roughly spherical groups. With Euclidean distances, use `"ward.D2"`.
 
@@ -1627,14 +1759,13 @@ Now we can plot. The base R plot works fine, but a `ggplot2`-based one is easier
 
 ::: {.panel-tabset}
 
-#### Base R
+##### Base R
 
 ```{r}
-plot(hclust_output,
-     main = "Hierarchical clustering of samples")
+plot(hclust_output, main = "Hierarchical clustering of samples")
 ```
 
-#### ggdendro
+##### ggdendro
 
 ```{r}
 ggdendrogram(hclust_output, rotate = TRUE, theme_dendro = FALSE)
@@ -1649,31 +1780,41 @@ dend_data <- dendro_data(as.dendrogram(hclust_output), type = "rectangle")
 
 # create a new column called group so we can color by it
 dend_data$labels <- dend_data$labels |>
-  separate_wider_delim(cols = label,
-                       delim = "_",
-                       names = c("group", "rep", "run_order"),
-                       cols_remove = FALSE) |>
+  separate_wider_delim(
+    cols = label,
+    delim = "_",
+    names = c("group", "rep", "run_order"),
+    cols_remove = FALSE
+  ) |>
   select(x, y, label, group)
 
 ggplot(dend_data$segments) +
   geom_segment(aes(x = x, y = y, xend = xend, yend = yend)) +
-  geom_text(data = dend_data$labels,
-            aes(x = x, y = y, label = label, color = group),
-            hjust = 1, angle = 90, size = 3) +
+  geom_text(
+    data = dend_data$labels,
+    aes(x = x, y = y, label = label, color = group),
+    hjust = 1,
+    angle = 90,
+    size = 3
+  ) +
   scale_color_manual(values = tomato_cols) +
   scale_y_continuous(expand = expansion(mult = c(0.25, 0.05))) +
-  theme(axis.text.x = element_blank(),
-        axis.title.x = element_blank(),
-        panel.grid = element_blank()) +
-  labs(y = "Height",
-       color = "Group",
-       title = "Hierarchical clustering of tomato samples")
+  theme(
+    axis.text.x = element_blank(),
+    axis.title.x = element_blank(),
+    panel.grid = element_blank()
+  ) +
+  labs(
+    y = "Height",
+    color = "Group",
+    title = "Hierarchical clustering of tomato samples"
+  )
 ```
 
-## PLS-DA
+### PLS-DA
 Partial least squares discriminant analysis (PLS-DA) is a method for classifying and predicting group membership from high dimensional data. It is a **supervised method**. In metabolomics it is also commonly used to find the features that most distinguish groups.
 
-PLS-DA is a prediction method,and in a situation where we have a small number of samples and a large number of features, it can be prone to overfitting 
+PLS-DA is a prediction method,and in a situation where we have a small number of samples and a large number of features, it can be prone to overfitting
 ([see this paper {{< fa external-link >}}](https://doi.org/10.2174/2213235X11301010092){target="_blank"}), so it matters that the model is checked with cross-validation. It also often doesn't tell you more than a series of univariate tests. Still, it's a common method, so here's how to do it.
 
 ```{r}
@@ -1682,9 +1823,7 @@ for_PLS <- metab_log2_noqc |>
 
 set.seed(2026) # opls uses random cross-validation segments
 
-pls <- opls(x = for_PLS,
-            y = metab_log2_noqc$group,
-            orthoI = 0) # 0 orthogonal components, so this is PLS-DA
+pls <- opls(x = for_PLS, y = metab_log2_noqc$group, orthoI = 0) # 0 orthogonal components, so this is PLS-DA
 ```
 
 The summary printed above includes R2Y (how much of the group information the model explains) and Q2 (how well the model predicts held-out samples in cross-validation).
@@ -1700,7 +1839,7 @@ getVipVn(pls) |>
 ```
 
 
-## Random forest
+### Random forest
 
 Random forest is a machine learning method that builds many decision trees and combines their votes. We use it to see how well we can classify samples into our three groups, and what are the most informative features for distinguishing them.
 
@@ -1714,11 +1853,18 @@ for_RF <- metab_log2_noqc |>
   clean_names()
 
 # lookup table between original and cleaned feature names
-feature_lookup <- tibble(feature = colnames(for_PLS),
-                         feature_clean = colnames(for_RF)[-1]) # -1 is the group column
+feature_lookup <- tibble(
+  feature = colnames(for_PLS),
+  feature_clean = colnames(for_RF)[-1]
+) # -1 is the group column
 
 # randomly assign each sample to training or test
-split <- sample(c("train", "test"), nrow(for_RF), replace = TRUE, prob = c(0.7, 0.3))
+split <- sample(
+  c("train", "test"),
+  nrow(for_RF),
+  replace = TRUE,
+  prob = c(0.7, 0.3)
+)
 
 train <- for_RF[split == "train", ]
 test <- for_RF[split == "test", ]
@@ -1754,16 +1900,13 @@ Finally, we capture the features that contribute most to the model.
 
 ::: {.panel-tabset}
 
-#### Plot
+##### Plot
 
 ```{r}
-varImpPlot(rf,
-           sort = TRUE,
-           n.var = 10,
-           main = "Top 10 - Variable Importance")
+varImpPlot(rf, sort = TRUE, n.var = 10, main = "Top 10 - Variable Importance")
 ```
 
-#### Table
+##### Table
 
 ```{r}
 importance(rf) |>
@@ -1776,7 +1919,7 @@ importance(rf) |>
 
 :::
 
-## In closing
+### In closing
 
 Today, you performed a typical analysis of an untargeted LC-MS metabolomics dataset.
 Specifically, you have:

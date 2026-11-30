@@ -170,3 +170,8 @@ terminal period, even when it's a full sentence or an imperative:
 ```
 
 Question-style summaries keep their question mark.
+
+## Headers
+
+- The largest header in the body of the document should be a level 2 header
+  (no level 1 headers)
