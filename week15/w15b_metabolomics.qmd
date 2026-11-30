@@ -3,7 +3,8 @@ title: "R for omics data I: metabolomic data analysis"
 subtitle: "Week 15 -- Lecture B"
 pagetitle: "w15b: Metabolomics"
 date: 2026-12-02
-date-modified: 2026-11-21
+date-modified: 2026-11-30
+draft: false
 author:
   - name: Jessica Cooperstone
     orcid: 0000-0001-7920-0088
@@ -189,7 +190,7 @@ This file has 2560 features from MZmine, which is why that number is in the file
 On OSC, the file is here:
 
 ```{r}
-feature_table_osc <- "/fs/ess/PAS3493/share/week15/Feature_list_MZmine_2560.csv"
+feature_table_osc <- "/fs/ess/PAS3493/share/week15/01_Feature_list_MZmine_2560.csv"
 ```
 
 We can then read the file in with `read_csv()`.
@@ -203,7 +204,7 @@ metabdata <- read_csv(file = feature_table_osc,
 ```{r}
 #| include: false
 # using this for reading in on the website which is not generated on OSC
-feature_table_local <- "../assets/week15/Feature_list_MZmine_2560.csv"
+feature_table_local <- "../assets/week15/01_Feature_list_MZmine_2560.csv"
 
 metabdata <- read_csv(file = feature_table_local,
                       col_names = TRUE) # has headers
@@ -253,7 +254,7 @@ There are three different types of tomatoes, OH8243, HATS, and LA2213. We also h
 ## Retention time filter
 You might have deconvoluted more data than you plan to use in your analysis.  For example, you may want to exclude the first bit and last bit of your run, since you do not expect to have good reproducibility in those areas. 
 
-In this case, when deconvoluting in MZmine, I set to only include the features that elute during the gradient of our method, which here is between 0.5-7.5 min of this 10 min run. Let's check what we have.
+In this case, when deconvoluting in MZmine, I set to only include the features that elute during the gradient of our method, which here is between 0.5-7.5 min of this 10 min run, so this isn't necessary. Let's still check what retention times we have in our dataset.
 
 ```{r}
 range(metabdata$`row retention time`)
@@ -531,7 +532,7 @@ You might save this so you don't have to repeat these steps.
 dir.create("data", showWarnings = FALSE)
 
 write_csv(MZ_RT_filt_PBremoved,
-          glue("data/post_filtering_{nrow(MZ_RT_filt_PBremoved)}.csv"))
+          glue("data/02_post_filtering_{nrow(MZ_RT_filt_PBremoved)}.csv"))
 ```
 
 # Prepare data for analysis
@@ -801,10 +802,15 @@ head(metab_long_meta_imputed)
 ```
 
 
-## Feature clustering with `notame`
+# Feature clustering with `notame`
 A single metabolite often shows up as several features in an LC-MS dataset:
 for example, different adducts, isotopes, and fragments. MZmine tries to take care of this problem but often it is imperfect. We want to group features that likely come from the same metabolite together, and we can do this with the package `notame`.
 You can learn more in the [notame documentation {{< fa external-link >}}](https://bioconductor.org/packages/notame){target="_blank"}.
+
+This section is a bit detailed so I"m not going to go through it in class, but I'm including all the code in this pop out below in case you want to use it in the future.  
+
+::: {.callout-tip collapse="true"}
+### Code to cluster features using `notame` _(Click to expand)_
 
 Let's make a table of our features, and an m/z by retention time plot before we start.
 
@@ -910,7 +916,7 @@ Export out a list of your clusters this way you can use this later during metabo
 as.data.frame(rowData(clustered)) |> 
   select(mz_rt = Feature_ID, mz, rt, MPA,
          Cluster_ID, Cluster_features, Cluster_size) |> 
-  write_csv("../assets/week15/features_notame-clusters.csv")
+  write_csv("../assets/week15/03_features_notame-clusters.csv")
 ```
 
 ```{r, eval = FALSE}
@@ -918,7 +924,7 @@ as.data.frame(rowData(clustered)) |>
 as.data.frame(rowData(clustered)) |> 
   select(mz_rt = Feature_ID, mz, rt, MPA,
          Cluster_ID, Cluster_features, Cluster_size) |> 
-  write_csv("features_notame-clusters.csv")
+  write_csv("03_features_notame-clusters.csv")
 ```
 
 Let's also save it as an object in R as we are just going to work all the way through. You could also read features_notame-clusters.csv back in if you wanted to start from there.
@@ -982,6 +988,32 @@ metab_imputed_clustered_long <- metab_imputed_clustered_wide |>
   mutate(across(.cols = c("mz", "rt"), .fns = as.numeric)) # make mz and rt numeric
 ```
 
+I am going to write out our data so you can use it later without having to run the clustering again. You may need to change this path depending on where you want to write this file out to.
+
+```{r}
+#| eval: false
+n_final_features <- unique(metab_imputed_clustered_long$mz_rt) |> nrow()
+
+write_csv(x = metab_imputed_clustered_long,
+          file = glue("data/04_filtered_imputed_clustered_{n_final_features}feat.csv"))
+```
+
+```{r, echo = FALSE}
+# actually save locally
+n_final_features <- unique(metab_imputed_clustered_long$mz_rt) |> length()
+
+write_csv(x = metab_imputed_clustered_long,
+          file = glue("../assets/week15/04_filtered_imputed_clustered_{n_final_features}feat.csv"))
+```
+:::
+
+```{r}
+#| eval: false
+metab_imputed_clustered_long <- read_csv("/fs/ess/PAS3493/share/week15/04_filtered_imputed_clustered_1278feat.csv")
+```
+
+If you skipped the above section, you can read in the clustered features and then filter your data to only include those features.
+
 Let's look at a m/z by retention time plot again after clustering.
 ```{r}
 (after_notame <- metab_imputed_clustered_long |>
@@ -1003,10 +1035,11 @@ before_notame / after_notame
 Now that we are complete with filtering and collapsing, let's revisit our tracker.
 
 ```{r}
-tracker |>
-  distinct() |> 
-  mutate(removed = lag(n_features) - n_features) |>
-  knitr::kable(col.names = c("Step", "Features remaining", "Features removed"))
+# set up the tracker
+tracker <- track(tracker, "After notame", distinct(after_notame$data, mz_rt) |> nrow())
+
+# print tracker
+tracker |> distinct() 
 ```
 
 # Assessing data quality
@@ -1108,7 +1141,7 @@ I think here it would be fine to use the log2 transformed data or the Pareto sca
 n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
 
 write_csv(x = metab_wide_meta_imputed_log2,
-          file = glue("data/filtered_imputed_clustered_log2_{n_final_features}feat.csv"))
+          file = glue("data/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"))
 ```
 
 ```{r, echo = FALSE}
@@ -1116,7 +1149,7 @@ write_csv(x = metab_wide_meta_imputed_log2,
 n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
 
 write_csv(x = metab_wide_meta_imputed_log2,
-          file = glue("../assets/week15/filtered_imputed_clustered_log2_{n_final_features}feat.csv"))
+          file = glue("../assets/week15/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"))
 ```
 
 # Conducting analysis
