@@ -3,7 +3,7 @@ title: "R for omics data I: metabolomic data analysis"
 subtitle: "Week 15 -- Lecture B"
 pagetitle: "w15b: Metabolomics"
 date: 2026-12-02
-date-modified: 2026-11-30
+date-modified: 2026-12-01
 draft: false
 author:
   - name: Jessica Cooperstone
@@ -44,25 +44,6 @@ language:
 
 --------------------------------------------------------------------------------
 
-<!----
-CHANGED DIRECTLY:
-
-- Removed 4 apparently not-used packages from the loading list,
-  and added all needed packages to the install list (it only had 1)=>
-  code still runs so that seems to be correct, but you can double-check
-- Header levels shifted so the largest is level 2 instead of 1
-- Setup: Navigating to week 15, then running `cp ... week15/...` won't work.
-  And they've opened week 15 before, so can go there right away.
-- "Bioconductor packages" is a duplicate intro from w15a, removed
-- "Why we load the tidyverse last" is a duplicate from w15a, removed
-- Hid the package loading output, and added a note about it
-
-OTHERWISE:
-
-- Markdown comments (search for "<!") left at other places where Claude found errors
-- Claude also pointed out some minor typos - I ignored those
----->
-
 <hr style="height:10pt; visibility:hidden;" />
 
 ## Introduction
@@ -90,12 +71,11 @@ After collecting raw spectral data from a high resolution mass spectrometer, too
 2. In the terminal, copy today's Quarto document into your folder:
 
    ```bash
-   cp /fs/ess/PAS3493/share/week15/w15b_template.qmd week15b.qmd
+   cp /fs/ess/PAS3493/share/week15/metabolomics/w15b_template.qmd week15b.qmd
    ```
 
-   Its headings match this page's sections, and it already has most of today's code,
-   but some chunks are empty: you'll write that code yourself as we go.
-
+   Its headings match this page's sections, and it has most of todays code.
+   
 ## Today's R packages
 
 ### Load the packages
@@ -115,14 +95,6 @@ library(ropls) # for pls
 library(randomForest) # for random forest
 library(caret) # for random forest confusion matrices
 library(tidyverse) # for everything
-```
-
-```{r, echo=FALSE}
-# Removed - not actually used:
-#library(data.table) # easy transposing
-#library(proxyC) # more efficient large matrices
-#library(doParallel) # for parallelizing notame specifically
-#library(philentropy) # for hierarchical clustering
 ```
 
 You should get lots of package startup messages that you can ignore.
@@ -205,7 +177,7 @@ This file has 2560 features from MZmine, which is why that number is in the file
 On OSC, the file is here:
 
 ```{r}
-feature_table_osc <- "/fs/ess/PAS3493/share/week15/01_Feature_list_MZmine_2560.csv"
+feature_table_osc <- "/fs/ess/PAS3493/share/week15/metabolomics/01_Feature_list_MZmine_2560.csv"
 ```
 
 We can then read the file in with `read_csv()`.
@@ -243,9 +215,7 @@ Note there is no metadata included in this file.  Just m/z, retention time, and 
 colnames(metabdata)
 ```
 
-It looks like we have an extra blank column at the end - if we look at our raw data we can see OH9243_811_028 is the last sample, so I am going to remove the last column.
-
-<!-- ERROR: typo above: OH9243_811_028 should be OH8243_811_028 -->
+It looks like we have an extra blank column at the end, so I am going to remove the last column.
 
 ```{r}
 metabdata <- metabdata |>
@@ -572,9 +542,7 @@ MZ_RT_filt_PBremoved <- MZ_RT_filt_PBremoved |>
 
 ### Transpose the data
 
-Right now, samples are in columns and features are in rows. For most analyses we want the opposite: samples in rows and features in columns. We transpose the data using `t()`. This only works on a matrix, so we first move `mz_rt` into the row names so that everything left is numeric.
-
-<!-- ERROR: the text above describes t() and row names, but the code below transposes with pivot_longer() + pivot_wider() -->
+Right now, samples are in columns and features are in rows. For most analyses we want the opposite: samples in rows and features in columns. Let's fix this. 
 
 ```{r}
 # transpose the data
@@ -745,19 +713,9 @@ features_distinct |>
 ### Surveying missingness
 How many missing values are there for each feature? In this case, missing values are coded as zero.
 
-<!-- ERROR: zeros were already converted to NA in "Prepare data for analysis", so the sentence above is wrong and the na_if() step below does nothing -->
-
-<!-- ERROR: in the chunk below, "#| # total number of samples" is treated as a chunk option line, so the comment is hidden on the page; should be "# total number of samples" -->
 ```{r fig.width=6, fig.height=3}
 #| fig-width: 6
 #| fig-height: 3
-#| # total number of samples
-n_samples <- nrow(metab_plus) # includes QCs
-
-# replace zeroes with NA
-metab_plus_long <- metab_plus_long |>
-  mutate(rel_abund = na_if(rel_abund, 0))
-
 # calculate the number of missing values
 na_by_feature <- metab_plus_long |>
   group_by(mz_rt) |>
@@ -1026,8 +984,6 @@ features_clustered <- as.data.frame(rowData(clustered)) |>
 `compress_clusters(clustered)` keeps one feature per cluster.
 Here we do the same thing on our saved table: we keep the feature that names each cluster, plus every feature that is not part of a cluster.
 
-<!-- ERROR: the "percentage removed" calculation below gives the percentage *retained* (53%); should be n_features_removed / n_features_before_notame * 100 -->
-
 ```{r}
 # clusters are named after the feature with the highest median peak height
 in_cluster <- str_detect(features_clustered$Cluster_ID, "^Cluster_")
@@ -1050,8 +1006,7 @@ retained_features <- features_clustered |>
 (n_features_removed <- n_features_before_notame - nrow(retained_features))
 
 # what percentage of the original features were removed?
-((n_features_before_notame - n_features_removed) / n_features_before_notame) *
-  100
+(n_features_removed / n_features_before_notame) * 100
 
 # how many features do we have now?
 nrow(retained_features)
@@ -1091,11 +1046,9 @@ metab_imputed_clustered_long <- metab_imputed_clustered_wide |>
 
 I am going to write out our data so you can use it later without having to run the clustering again. You may need to change this path depending on where you want to write this file out to.
 
-<!-- ERROR: in the chunk below, unique(...) |> nrow() returns NULL (it's a vector); should be length(), as in the hidden chunk after it -->
-
 ```{r}
 #| eval: false
-n_final_features <- unique(metab_imputed_clustered_long$mz_rt) |> nrow()
+n_final_features <- unique(metab_imputed_clustered_long$mz_rt) |> length()
 
 write_csv(
   x = metab_imputed_clustered_long,
@@ -1119,7 +1072,7 @@ write_csv(
 ```{r}
 #| eval: false
 metab_imputed_clustered_long <- read_csv(
-  "/fs/ess/PAS3493/share/week15/04_filtered_imputed_clustered_1278feat.csv"
+  "/fs/ess/PAS3493/share/week15/metabolomics/04_filtered_imputed_clustered_1278feat.csv"
 )
 ```
 
@@ -1271,7 +1224,7 @@ n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
 write_csv(
   x = metab_wide_meta_imputed_log2,
   file = glue(
-    "data/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
+    "data/05_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
   )
 )
 ```
@@ -1283,7 +1236,7 @@ n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
 write_csv(
   x = metab_wide_meta_imputed_log2,
   file = glue(
-    "../assets/week15/04_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
+    "../assets/week15/05_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
   )
 )
 ```
@@ -1299,6 +1252,17 @@ A reminder about our design: this is the analysis of 3 different tomatoes:
 3. HATS - a cultivated tomato that is a cross between OH8243 and LA2213.
 
 We have 12 biological replicates of each tomato, and 6 QC samples that are pools of each of the extracts from the tomatoes. The QCs are used to assess the reproducibility of the LC-MS analysis and to aid in filtering, and are not part of the biological comparison.
+
+If you are starting here, you can read in the final feature table with the log2 transformed data, which is what we will use for our analysis.
+
+```{r}
+final_data_table <- "/fs/ess/PAS3493/share/week15/metabolomics/05_filtered_imputed_clustered_log2_1278feat.csv"
+```
+
+```{r}
+#| eval: false
+metab_wide_meta_imputed_log2 <- read_csv(file = final_data_table, col_names = TRUE) # has headers
+```
 
 ### PCA
 
@@ -1328,7 +1292,7 @@ metab_log2_noqc <- metab_wide_meta_imputed_log2 |>
 pca_noqc <- prcomp(
   metab_log2_noqc |> select(-all_of(meta_cols)),
   center = TRUE,
-  scale = FALSE
+  scale. = FALSE
 )
 ```
 
@@ -1542,10 +1506,8 @@ This looks like a feature that is present in LA2213 but possibly absent in the o
 
 ### Two groups: OH8243 vs. HATS
 
-We compare two tomato types, here the recurrent parent (OH8243) along with its project (HATS). We can use a test that does not assume normality (Wilcoxon)
+We compare two tomato types, here the recurrent parent (OH8243) along with its progeny (HATS). We can use a test that does not assume normality (Wilcoxon)
 and one that does (t-test). With only a handful of samples per group, the non-parametric test has limited power, so don't be surprised if it finds fewer features.
-
-<!-- ERROR: "its project (HATS)" above should be "its progeny (HATS)" -->
 
 ```{r}
 oh8243_hats <- metab_imputed_clustered_long_log2 |>

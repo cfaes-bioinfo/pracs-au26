@@ -1,0 +1,1181 @@
+---
+title: "Week 15b: Metabolomic data analysis"
+author: "Your Name"
+date: 2026-12-02
+format:
+  html:
+    embed-resources: true
+    toc: true
+---
+
+## Today's R packages
+
+### Load the packages
+
+```{r}
+#| message: false
+#| warning: false
+library(factoextra)
+library(glue)
+library(plotly)
+library(janitor)
+library(patchwork)
+library(rstatix)
+library(ggdendro)
+library(ropls)
+library(randomForest)
+library(caret)
+library(tidyverse)
+```
+
+### Set a plot theme and colors
+
+```{r}
+theme_set(theme_minimal(base_size = 13))
+
+tomato_cols <- c(
+  OH8243 = "#FFFFCCFF", # light yellow
+  HATS = "#FD8D3CFF", # orangey
+  LA2213 = "#800026FF", # dark red
+  QC = "grey60"
+)
+
+# the columns in our data that describe samples (i.e., provide metadata)
+# rather than features
+meta_cols <- c(
+  "sample_name",
+  "sample_or_qc",
+  "group",
+  "rep_or_plot",
+  "run_order"
+)
+```
+
+## Read in the data
+
+### The feature table
+
+```{r}
+feature_table_osc <- "/fs/ess/PAS3493/share/week15/metabolomics/01_Feature_list_MZmine_2560.csv"
+
+metabdata <- read_csv(file = feature_table_osc, col_names = TRUE) # has headers
+```
+
+```{r}
+# what are the dimensions of the dataframe
+# rows are features here
+dim(metabdata)
+
+# look at beginning of the dataset
+metabdata[1:8, 1:8]
+
+# how many features do we have?
+nrow(metabdata)
+```
+
+```{r}
+colnames(metabdata)
+```
+
+Remove the extra blank column at the end:
+
+```{r}
+metabdata <- metabdata |>
+  select(-last_col())
+
+colnames(metabdata)
+```
+
+## Clean up the data
+
+### Retention time filter
+
+```{r}
+range(metabdata$`row retention time`)
+```
+
+### Create a feature identifier
+
+```{r}
+MZ_RT <- metabdata |>
+  rename(mz = `row m/z`, rt = `row retention time`, row_ID = `row ID`) |>
+  unite(mz_rt, c(mz, rt), remove = FALSE) |> # Combine m/z & rt with _ in between
+  select(row_ID, mz, rt, mz_rt, everything()) # reorder and move row_ID to front
+
+# how does our df look?
+MZ_RT[1:8, 1:8]
+```
+
+### Clean up sample names
+
+```{r}
+# remove stuff from the end of file names, ".mzML Peak height"
+new_col_names <- str_remove(colnames(MZ_RT), fixed(".mzML Peak height"))
+
+# assign our new column names to MZ_RT
+colnames(MZ_RT) <- new_col_names
+```
+
+```{r}
+colnames(MZ_RT)
+```
+
+### Filter features
+
+```{r}
+tracker <- tibble(step = "Raw feature table", n_features = nrow(MZ_RT))
+
+track <- function(tracker, step, n_features) {
+  bind_rows(tracker, tibble(step = step, n_features = n_features))
+}
+```
+
+### Check for duplicates
+
+```{r}
+get_dupes(MZ_RT |> select(-row_ID))
+```
+
+```{r}
+# set up the tracker
+tracker <- track(tracker, "After removing duplicates", nrow(MZ_RT))
+
+# print tracker
+tracker |> distinct()
+```
+
+## Filtering using the QC samples
+
+```{r}
+MZ_RT_QCs <- MZ_RT |>
+  select(mz_rt, contains("QC")) |> # select the QCs
+  filter(if_all(contains("QC"), ~ .x > 0)) # keep rows where every QC is > 0
+
+# how many features got removed with this filtering?
+nrow(MZ_RT) - nrow(MZ_RT_QCs)
+```
+
+```{r}
+# set up the tracker
+tracker <- track(tracker, "Present in all QCs", nrow(MZ_RT_QCs))
+
+# print tracker
+tracker |> distinct()
+```
+
+### Filter on QC CV
+
+#### A function for the coefficient of variation
+
+```{r}
+cv <- function(x) {
+  sd(x, na.rm = TRUE) / mean(x, na.rm = TRUE)
+}
+```
+
+```{r}
+# calculate CV row-wise for our samples
+MZ_RT_QCs_CV <- MZ_RT_QCs |>
+  rowwise() |>
+  mutate(
+    coeff_var = cv(c_across(-mz_rt))
+  )
+
+# filter for keeping features with QC_CV <= 0.30 (or 30%)
+MZ_RT_QCs_CVfilt <- MZ_RT_QCs_CV |>
+  filter(coeff_var <= 0.30)
+```
+
+How many features did we remove with this CV filtering?
+
+```{r}
+nrow(MZ_RT_QCs_CV) - nrow(MZ_RT_QCs_CVfilt)
+```
+
+### Merge back the rest of the data
+
+```{r}
+MZ_RT_filt <- MZ_RT |>
+  filter(mz_rt %in% MZ_RT_QCs_CVfilt$mz_rt)
+
+dim(MZ_RT_filt)
+
+# no feature should appear more than once
+get_dupes(MZ_RT_filt |> select(mz_rt))
+```
+
+```{r}
+setequal(MZ_RT_QCs_CVfilt$mz_rt, MZ_RT_filt$mz_rt)
+```
+
+```{r}
+tracker <- track(tracker, "Present in all QCs, QC CV <= 30%", nrow(MZ_RT_filt))
+
+tracker
+```
+
+## Removing features from the process blanks
+
+```{r}
+# grab the name of the column/sample that is the process blank
+str_subset(colnames(MZ_RT_filt), "PB")
+```
+
+```{r}
+MZ_RT_filt_PB <- MZ_RT_filt |>
+  mutate(
+    avg_height_QC = rowMeans(pick(contains("QC", ignore.case = FALSE))),
+    avg_height_PB = rowMeans(pick(contains("PB", ignore.case = FALSE))),
+    fold_higher_in_QC = avg_height_QC / avg_height_PB
+  )
+
+MZ_RT_filt_PB |>
+  select(row_ID, mz_rt, avg_height_QC, avg_height_PB, fold_higher_in_QC) |>
+  head()
+```
+
+```{r}
+MZ_RT_filt_PBremoved <- MZ_RT_filt_PB |>
+  filter(fold_higher_in_QC > 10 | is.infinite(fold_higher_in_QC)) |>
+  # remove the process blanks and the columns we added to help with filtering
+  select(
+    -contains("PB", ignore.case = FALSE),
+    -avg_height_QC,
+    -fold_higher_in_QC
+  )
+
+# how many features did we remove?
+nrow(MZ_RT_filt) - nrow(MZ_RT_filt_PBremoved)
+```
+
+```{r}
+get_dupes(MZ_RT_filt_PBremoved, mz_rt)
+```
+
+```{r}
+tracker <- track(tracker, "Not in process blanks", nrow(MZ_RT_filt_PBremoved))
+
+tracker
+```
+
+## Summary of filtering
+
+```{r}
+tracker |>
+  mutate(removed = lag(n_features) - n_features) |>
+  knitr::kable(col.names = c("Step", "Features remaining", "Features removed"))
+```
+
+### Save your file
+
+```{r}
+dir.create("data", showWarnings = FALSE)
+
+write_csv(
+  MZ_RT_filt_PBremoved,
+  glue("data/02_post_filtering_{nrow(MZ_RT_filt_PBremoved)}.csv")
+)
+```
+
+## Prepare data for analysis
+
+```{r}
+# look at first 5 rows, first 10 columns
+MZ_RT_filt_PBremoved[1:5, 1:10]
+```
+
+```{r}
+MZ_RT_filt_PBremoved <- MZ_RT_filt_PBremoved |>
+  mutate(across(-c(row_ID, mz, rt, mz_rt), ~ na_if(.x, 0)))
+```
+
+### Transpose the data
+
+```{r}
+# transpose the data
+metab_t <- MZ_RT_filt_PBremoved |>
+  select(mz_rt, contains(c("HATS", "OH", "LA2213", "QC"))) |> #mz_rt and samples
+  pivot_longer(
+    cols = -mz_rt, # samples become rows
+    names_to = "sample_name",
+    values_to = "intensity"
+  ) |>
+  pivot_wider(
+    names_from = mz_rt, # features become columns
+    values_from = intensity
+  )
+
+metab_t[1:10, 1:10]
+```
+
+### Add sample metadata
+
+```{r}
+metab_plus <- metab_t |>
+  mutate(
+    sample_or_qc = if_else(
+      str_detect(sample_name, "QC"),
+      true = "QC",
+      false = "Sample"
+    )
+  ) |>
+  separate_wider_delim(
+    cols = sample_name,
+    delim = "_",
+    names = c("group", "rep_or_plot", "run_order"),
+    cols_remove = FALSE
+  ) |>
+  select(all_of(meta_cols), everything()) |>
+  mutate(
+    sample_or_qc = as.factor(sample_or_qc),
+    group = factor(group, levels = c("OH8243", "HATS", "LA2213", "QC")),
+    run_order = as.numeric(run_order)
+  )
+
+# how does it look
+metab_plus[1:5, 1:8]
+```
+
+### Wide to long
+
+```{r}
+metab_plus_long <- metab_plus |>
+  pivot_longer(
+    cols = -all_of(meta_cols), # everything that isn't metadata
+    names_to = "mz_rt",
+    values_to = "rel_abund"
+  ) |>
+  separate_wider_delim(
+    cols = mz_rt,
+    delim = "_",
+    names = c("mz", "rt"),
+    cols_remove = FALSE
+  ) |>
+  mutate(across(.cols = c(mz, rt), .fns = as.numeric)) # make mz and rt numeric
+
+glimpse(metab_plus_long)
+```
+
+```{r}
+make_long <- function(wide_df) {
+  wide_df |>
+    pivot_longer(
+      cols = -all_of(meta_cols),
+      names_to = "mz_rt",
+      values_to = "rel_abund"
+    ) |>
+    separate_wider_delim(
+      cols = mz_rt,
+      delim = "_",
+      names = c("mz", "rt"),
+      cols_remove = FALSE
+    ) |>
+    mutate(across(.cols = c(mz, rt), .fns = as.numeric))
+}
+```
+
+## Data summaries
+
+```{r}
+features_distinct <- metab_plus_long |>
+  distinct(mz_rt, mz, rt)
+```
+
+```{r}
+range(features_distinct$mz)
+range(features_distinct$rt)
+```
+
+```{r}
+# by sample vs QC
+metab_plus |>
+  count(sample_or_qc)
+
+# by tomato
+metab_plus |>
+  count(group)
+```
+
+```{r}
+features_distinct |>
+  ggplot(aes(x = rt, y = mz)) +
+  geom_point(alpha = 0.3) +
+  labs(
+    x = "Retention time (min)",
+    y = "Mass to charge ratio (m/z)",
+    title = "m/z by retention time plot (all features)",
+    subtitle = "C18 reversed phase, positive ionization mode"
+  )
+```
+
+### Masses
+
+```{r}
+features_distinct |>
+  ggplot(aes(x = mz)) +
+  geom_histogram(bins = 100) +
+  labs(
+    x = "m/z",
+    y = "Number of features",
+    title = "Distribution of features by mass"
+  )
+```
+
+### Retention times
+
+```{r}
+features_distinct |>
+  ggplot(aes(x = rt)) +
+  geom_density() +
+  labs(
+    x = "Retention time (min)",
+    y = "Density",
+    title = "Distribution of features by retention time"
+  )
+```
+
+## Missing data
+
+### Surveying missingness
+
+```{r}
+#| fig-width: 6
+#| fig-height: 3
+# calculate the number of missing values
+na_by_feature <- metab_plus_long |>
+  group_by(mz_rt) |>
+  summarize(missing_values = sum(is.na(rel_abund)))
+
+# plot
+na_by_feature |>
+  ggplot(aes(x = missing_values)) +
+  geom_histogram(binwidth = 1) +
+  labs(
+    title = "Number of missing values for each feature",
+    x = "Number of missing values",
+    y = "How many features have that \nmany missing values"
+  )
+```
+
+```{r}
+na_by_feature |>
+  count(n_missing = missing_values == 0)
+```
+
+```{r}
+#| fig-width: 6
+#| fig-height: 3
+na_by_sample <- metab_plus_long |>
+  group_by(sample_name) |>
+  summarize(missing_values = sum(is.na(rel_abund)))
+
+na_by_sample |>
+  ggplot(aes(x = missing_values)) +
+  geom_histogram(bins = 30) +
+  labs(
+    title = "Number of missing values for each sample",
+    x = "Number of missing values",
+    y = "How many samples have that \nmany missing values"
+  )
+```
+
+Features with the most missing values:
+
+```{r}
+na_by_feature |>
+  arrange(desc(missing_values)) |>
+  head()
+```
+
+Samples with the most missing values:
+
+```{r}
+na_by_sample |>
+  arrange(desc(missing_values)) |>
+  head()
+```
+
+```{r}
+metab_plus_long |>
+  filter(sample_or_qc == "QC") |>
+  summarize(total_missing = sum(is.na(rel_abund)))
+```
+
+### Imputing missing values
+
+```{r}
+impute_half_min <- function(x) {
+  replace(x, is.na(x), min(x, na.rm = TRUE) / 2)
+}
+
+metab_wide_meta_imputed <- metab_plus |>
+  mutate(across(-all_of(meta_cols), impute_half_min))
+```
+
+```{r}
+metab_wide_meta_imputed |>
+  select(-all_of(meta_cols)) |>
+  is.na() |>
+  sum()
+```
+
+```{r}
+metab_long_meta_imputed <- make_long(metab_wide_meta_imputed)
+
+head(metab_long_meta_imputed)
+```
+
+## Feature clustering with `notame`
+
+Read in the data after clustering, where the features from the same metabolite have been collapsed:
+
+```{r}
+metab_imputed_clustered_long <- read_csv(
+  "/fs/ess/PAS3493/share/week15/metabolomics/04_filtered_imputed_clustered_1278feat.csv"
+) |>
+  mutate(
+    sample_or_qc = as.factor(sample_or_qc),
+    group = factor(group, levels = c("OH8243", "HATS", "LA2213", "QC"))
+  )
+
+# the wide version
+metab_imputed_clustered_wide <- metab_imputed_clustered_long |>
+  select(all_of(meta_cols), mz_rt, rel_abund) |>
+  pivot_wider(names_from = mz_rt, values_from = rel_abund)
+
+dim(metab_imputed_clustered_wide) # features plus 5 metadata columns
+```
+
+```{r}
+(after_notame <- metab_imputed_clustered_long |>
+  group_by(mz_rt) |> # so we only have one point per feature
+  ggplot(aes(x = rt, y = mz)) +
+  geom_point(alpha = 0.01) +
+  labs(
+    x = "Retention time (min)",
+    y = "Mass to charge ratio (m/z)",
+    title = glue(
+      "m/z by retention time plot after notame, {n_distinct(metab_imputed_clustered_long$mz_rt)} features"
+    ),
+    subtitle = "C18 reverse phase, positive ionization mode"
+  ))
+```
+
+```{r}
+# set up the tracker
+tracker <- track(
+  tracker,
+  "After notame",
+  distinct(after_notame$data, mz_rt) |> nrow()
+)
+
+# print tracker
+tracker |> distinct()
+```
+
+## Assessing data quality
+
+### Untransformed data
+
+```{r}
+plot_sample_boxplots <- function(df, subtitle, by_run_order = FALSE) {
+  if (by_run_order) {
+    df <- df |>
+      mutate(sample_name = fct_reorder(sample_name, run_order))
+  }
+
+  df |>
+    ggplot(aes(x = sample_name, y = rel_abund, fill = group)) +
+    geom_boxplot(alpha = 0.6) +
+    scale_fill_manual(values = tomato_cols) +
+    theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)) +
+    labs(
+      title = "LC-MS (+) Feature Abundances by Sample",
+      subtitle = subtitle,
+      x = NULL,
+      y = "Relative abundance",
+      fill = "Group"
+    )
+}
+```
+
+```{r}
+#| fig-height: 5
+plot_sample_boxplots(
+  metab_imputed_clustered_long,
+  subtitle = "Data is unscaled"
+)
+```
+
+### Log2 transformation
+
+```{r}
+metab_wide_meta_imputed_log2 <- metab_imputed_clustered_wide |>
+  mutate(across(-all_of(meta_cols), log2))
+
+metab_imputed_clustered_long_log2 <- make_long(metab_wide_meta_imputed_log2)
+```
+
+By sample:
+
+```{r}
+#| fig-height: 5
+#| message: false
+#| warning: false
+plot_sample_boxplots(
+  metab_imputed_clustered_long_log2,
+  subtitle = "Data is log2 transformed"
+)
+```
+
+By run order:
+
+```{r}
+#| fig-height: 5
+#| message: false
+#| warning: false
+plot_sample_boxplots(
+  metab_imputed_clustered_long_log2,
+  subtitle = "Data is log2 transformed, samples in run order",
+  by_run_order = TRUE
+)
+```
+
+### Pareto scaling
+
+```{r}
+pareto_scale <- function(x) {
+  (x - mean(x)) / sqrt(sd(x))
+}
+
+pareto_scaled <- metab_wide_meta_imputed_log2 |>
+  mutate(across(-all_of(meta_cols), pareto_scale))
+```
+
+```{r}
+#| fig-height: 5
+#| message: false
+#| warning: false
+make_long(pareto_scaled) |>
+  plot_sample_boxplots(subtitle = "Data is log2 transformed and Pareto scaled")
+```
+
+```{r}
+n_final_features <- ncol(metab_wide_meta_imputed_log2) - length(meta_cols)
+
+write_csv(
+  x = metab_wide_meta_imputed_log2,
+  file = glue(
+    "data/05_filtered_imputed_clustered_log2_{n_final_features}feat.csv"
+  )
+)
+```
+
+## Conducting analysis
+
+### PCA
+
+```{r}
+# with QCs
+pca_qc <- prcomp(
+  metab_wide_meta_imputed_log2 |> select(-all_of(meta_cols)),
+  center = TRUE,
+  scale = FALSE
+)
+
+# without QCs
+metab_log2_noqc <- metab_wide_meta_imputed_log2 |>
+  filter(sample_or_qc == "Sample") |>
+  droplevels()
+
+pca_noqc <- prcomp(
+  metab_log2_noqc |> select(-all_of(meta_cols)),
+  center = TRUE,
+  scale = FALSE
+)
+```
+
+```{r}
+summary(pca_qc)$importance[, 1:5]
+summary(pca_noqc)$importance[, 1:5]
+```
+
+#### Scores
+
+```{r}
+pca_scores_plot <- function(pca, meta, title) {
+  # percent variance explained by PC1 and PC2
+  pct <- round(summary(pca)$importance[2, 1:2] * 100, 1)
+
+  bind_cols(meta, as.data.frame(pca$x)) |>
+    # the text aesthetic is the hover text used by plotly later
+    ggplot(aes(
+      x = PC1,
+      y = PC2,
+      fill = group,
+      text = glue("Sample: {sample_name}<br>Tomato: {group}")
+    )) +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    geom_vline(xintercept = 0, linetype = "dashed") +
+    geom_point(shape = 21, color = "black", size = 3) +
+    scale_fill_manual(values = tomato_cols) +
+    labs(
+      x = glue("PC1: {pct[1]}%"),
+      y = glue("PC2: {pct[2]}%"),
+      title = title,
+      fill = "Group"
+    )
+}
+
+scores_noqc <- bind_cols(
+  metab_log2_noqc |> select(all_of(meta_cols)),
+  as.data.frame(pca_noqc$x)
+)
+```
+
+##### With QCs
+
+```{r}
+fviz_eig(pca_qc)
+```
+
+```{r}
+#| warning: false
+scores_qc_plot <- pca_scores_plot(
+  pca_qc,
+  metab_wide_meta_imputed_log2 |> select(all_of(meta_cols)),
+  title = "PCA scores plot by tomato type, with QCs"
+)
+
+ggplotly(scores_qc_plot, tooltip = "text")
+```
+
+##### Without QCs
+
+```{r}
+fviz_eig(pca_noqc)
+```
+
+```{r}
+#| warning: false
+scores_noqc_plot <- pca_scores_plot(
+  pca_noqc,
+  metab_log2_noqc |> select(all_of(meta_cols)),
+  title = "PCA scores plot by tomato type, without QCs"
+)
+
+ggplotly(scores_noqc_plot, tooltip = "text")
+```
+
+#### Loadings
+
+```{r}
+fviz_pca_var(pca_noqc, select.var = list(contrib = 10), repel = TRUE)
+```
+
+```{r}
+#| warning: false
+pct_noqc <- round(summary(pca_noqc)$importance[2, 1:2] * 100, 1)
+
+loadings_plot <- pca_noqc$rotation |>
+  as.data.frame() |>
+  rownames_to_column(var = "feature") |>
+  ggplot(aes(x = PC1, y = PC2, text = feature)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_point() +
+  labs(
+    x = glue("PC1: {pct_noqc[1]}%"),
+    y = glue("PC2: {pct_noqc[2]}%"),
+    title = "PCA loadings plot"
+  )
+
+ggplotly(loadings_plot, tooltip = "text")
+```
+
+### Univariate testing
+
+```{r}
+metab_imputed_clustered_long_log2_noQC <- metab_imputed_clustered_long_log2 |>
+  filter(group != "QC") |>
+  droplevels() |>
+  select(sample_name, group, mz_rt, rel_abund)
+```
+
+```{r}
+plot_feature <- function(feature_id, groups = c("OH8243", "HATS", "LA2213")) {
+  metab_imputed_clustered_long_log2_noQC |>
+    filter(mz_rt == feature_id, group %in% groups) |>
+    ggplot(aes(x = group, y = rel_abund, fill = group)) +
+    geom_boxplot(outlier.shape = NA, color = "black") +
+    geom_jitter(width = 0.1) +
+    scale_fill_manual(values = tomato_cols) +
+    theme(legend.position = "none") +
+    labs(
+      x = "Tomato type",
+      y = "Log2 relative abundance",
+      title = glue("mz_rt: {feature_id}")
+    )
+}
+```
+
+```{r}
+plot_feature(
+  feature_id = "631.184148271558_3.3191943",
+  groups = c("OH8243", "HATS", "LA2213")
+)
+```
+
+### 3 groups or more, ANOVA
+
+```{r}
+anova_res <- metab_imputed_clustered_long_log2_noQC |>
+  droplevels() |>
+  select(sample_name, group, mz_rt, rel_abund) |>
+  group_by(mz_rt) |>
+  anova_test(rel_abund ~ group) |>
+  adjust_pvalue(method = "BH") |>
+  as.data.frame() |>
+  arrange(p)
+
+# extract only the significantly different features
+anova_sig <- anova_res |>
+  filter(p.adj <= 0.05)
+
+# how many features are significantly different between the groups?
+nrow(anova_sig)
+```
+
+```{r}
+top_anova_feature <- anova_res$mz_rt[1]
+
+plot_feature(top_anova_feature)
+```
+
+### Two groups: OH8243 vs. HATS
+
+```{r}
+oh8243_hats <- metab_imputed_clustered_long_log2 |>
+  filter(group %in% c("OH8243", "HATS")) |>
+  droplevels() |>
+  # a feature that was absent in every one of these samples was imputed to a
+  # single constant value, and a t-test can't be run on constant data
+  group_by(mz_rt) |>
+  filter(sd(rel_abund) > 0) |>
+  ungroup()
+```
+
+##### Non-parametric (Wilcoxon)
+
+```{r}
+#| warning: false
+oh8243_hats_nonparam <- oh8243_hats |>
+  group_by(mz_rt) |>
+  # detailed = TRUE adds confidence intervals, but it errors for some
+  # features with many tied values, so we leave it off here
+  wilcox_test(rel_abund ~ group, paired = FALSE) |>
+  adjust_pvalue(method = "BH") |> # Benjamini-Hochberg false discovery rate correction
+  add_significance(p.col = "p.adj") |>
+  arrange(p)
+
+# extract only the significantly different features
+oh8243_hats_nonparam_sig <- oh8243_hats_nonparam |>
+  filter(p.adj <= 0.05)
+
+# how many features are significantly different between the groups?
+nrow(oh8243_hats_nonparam_sig)
+```
+
+```{r}
+plot_feature(
+  feature_id = oh8243_hats_nonparam$mz_rt[1],
+  groups = c("OH8243", "HATS")
+)
+```
+
+```{r}
+write_csv(oh8243_hats_nonparam_sig, file = "data/oh8243_hats_nonparam_sig.csv")
+```
+
+##### Parametric (t-test)
+
+```{r}
+oh8243_hats_param <- oh8243_hats |>
+  group_by(mz_rt) |>
+  t_test(rel_abund ~ group, paired = FALSE, detailed = TRUE) |>
+  adjust_pvalue(method = "BH") |>
+  add_significance(p.col = "p.adj") |>
+  arrange(p)
+
+# extract only the significantly different features
+oh8243_hats_param_sig <- oh8243_hats_param |>
+  filter(p.adj <= 0.05)
+
+# how many features are significantly different between the groups?
+nrow(oh8243_hats_param_sig)
+```
+
+```{r}
+plot_feature(
+  feature_id = oh8243_hats_param$mz_rt[1],
+  groups = c("OH8243", "HATS")
+)
+```
+
+```{r}
+write_csv(oh8243_hats_param_sig, file = "data/oh8243_hats_param_sig.csv")
+```
+
+### Volcano plots
+
+```{r}
+oh8243_hats_FC <- metab_imputed_clustered_long_log2 |>
+  filter(group %in% c("OH8243", "HATS")) |>
+  group_by(group, mz_rt) |>
+  summarize(mean = mean(rel_abund), .groups = "drop") |>
+  pivot_wider(names_from = group, values_from = mean) |>
+  mutate(log2FC = HATS - OH8243)
+
+volcano_df <- left_join(oh8243_hats_FC, oh8243_hats_param, by = "mz_rt") |>
+  mutate(
+    neglog10p = -log10(p.adj),
+    direction = case_when(
+      p.adj <= 0.05 & log2FC >= 1 ~ "Higher in HATS",
+      p.adj <= 0.05 & log2FC <= -1 ~ "Higher in OH8243",
+      .default = "Not significant"
+    )
+  )
+
+volcano_df |>
+  count(direction)
+```
+
+```{r}
+#| warning: false
+(oh8243_hats_volcano <- volcano_df |>
+  ggplot(aes(x = log2FC, y = neglog10p, fill = direction, text = mz_rt)) +
+  geom_point(shape = 21, color = "black") +
+  scale_fill_manual(
+    values = c(
+      "Higher in HATS" = unname(tomato_cols["HATS"]),
+      "Higher in OH8243" = unname(tomato_cols["OH8243"]),
+      "Not significant" = "grey70"
+    )
+  ) +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed") +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed") +
+  labs(
+    x = "log2 fold change (HATS / OH8243)",
+    y = "-log10 adjusted p-value",
+    fill = NULL,
+    title = "OH8243 vs. HATS volcano plot",
+    caption = "Dashed lines mark a 2-fold difference between groups and a BH-adjusted p-value of 0.05"
+  ))
+```
+
+```{r}
+#| warning: false
+ggplotly(oh8243_hats_volcano, tooltip = "text")
+```
+
+### K-means clustering
+
+```{r}
+for_kmeans <- metab_wide_meta_imputed_log2 |>
+  filter(group != "QC") |>
+  select(-all_of(meta_cols))
+```
+
+```{r}
+set.seed(2026)
+
+wss <- vector()
+for (i in 1:10) {
+  tomato_kmeans <- kmeans(for_kmeans, centers = i, nstart = 20)
+  wss[i] <- tomato_kmeans$tot.withinss
+}
+```
+
+```{r}
+tibble(k = 1:10, wss = wss) |>
+  ggplot(aes(x = k, y = wss)) +
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = 1:10) +
+  labs(
+    x = "Number of clusters",
+    y = "Within groups sum of squares",
+    title = "Elbow plot for k-means"
+  )
+```
+
+```{r}
+k <- 3
+
+kmeans_3 <- kmeans(for_kmeans, centers = k, nstart = 20, iter.max = 200)
+```
+
+```{r}
+table(kmeans_cluster = kmeans_3$cluster, tomato = metab_log2_noqc$group)
+```
+
+```{r}
+scores_noqc_kmeans <- scores_noqc |>
+  mutate(kmeans_3 = as.factor(kmeans_3$cluster)) |>
+  select(all_of(meta_cols), kmeans_3, everything())
+
+scores_noqc_kmeans |>
+  ggplot(aes(x = PC1, y = PC2, fill = group, shape = kmeans_3)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_point(color = "black", size = 3) +
+  scale_fill_manual(values = tomato_cols) +
+  scale_shape_manual(values = c(21, 22, 24)) +
+  guides(fill = guide_legend(override.aes = list(shape = 21))) +
+  labs(
+    x = glue("PC1: {pct_noqc[1]}%"),
+    y = glue("PC2: {pct_noqc[2]}%"),
+    title = "PCA scores plot with shapes indicating k-means cluster",
+    fill = "Group",
+    shape = "K-means cluster"
+  )
+```
+
+### Hierarchical clustering
+
+```{r}
+for_hca <- as.matrix(for_kmeans)
+rownames(for_hca) <- metab_log2_noqc$sample_name
+
+hclust_output <- hclust(d = stats::dist(for_hca), method = "ward.D2")
+```
+
+##### Base R
+
+```{r}
+plot(hclust_output, main = "Hierarchical clustering of samples")
+```
+
+##### ggdendro
+
+```{r}
+ggdendrogram(hclust_output, rotate = TRUE, theme_dendro = FALSE)
+```
+
+Color the labels by tomato type:
+
+```{r}
+dend_data <- dendro_data(as.dendrogram(hclust_output), type = "rectangle")
+
+# create a new column called group so we can color by it
+dend_data$labels <- dend_data$labels |>
+  separate_wider_delim(
+    cols = label,
+    delim = "_",
+    names = c("group", "rep", "run_order"),
+    cols_remove = FALSE
+  ) |>
+  select(x, y, label, group)
+
+ggplot(dend_data$segments) +
+  geom_segment(aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_text(
+    data = dend_data$labels,
+    aes(x = x, y = y, label = label, color = group),
+    hjust = 1,
+    angle = 90,
+    size = 3
+  ) +
+  scale_color_manual(values = tomato_cols) +
+  scale_y_continuous(expand = expansion(mult = c(0.25, 0.05))) +
+  theme(
+    axis.text.x = element_blank(),
+    axis.title.x = element_blank(),
+    panel.grid = element_blank()
+  ) +
+  labs(
+    y = "Height",
+    color = "Group",
+    title = "Hierarchical clustering of tomato samples"
+  )
+```
+
+### PLS-DA
+
+```{r}
+for_PLS <- metab_log2_noqc |>
+  select(-all_of(meta_cols))
+
+set.seed(2026) # opls uses random cross-validation segments
+
+pls <- opls(x = for_PLS, y = metab_log2_noqc$group, orthoI = 0) # 0 orthogonal components, so this is PLS-DA
+```
+
+```{r}
+getVipVn(pls) |>
+  enframe(name = "feature", value = "vip") |>
+  slice_max(order_by = vip, n = 25) |> # show the top 25
+  knitr::kable(digits = 2)
+```
+
+### Random forest
+
+```{r}
+set.seed(43210)
+
+for_RF <- metab_log2_noqc |>
+  select(-sample_name, -sample_or_qc, -rep_or_plot, -run_order) |>
+  clean_names()
+
+# lookup table between original and cleaned feature names
+feature_lookup <- tibble(
+  feature = colnames(for_PLS),
+  feature_clean = colnames(for_RF)[-1]
+) # -1 is the group column
+
+# randomly assign each sample to training or test
+split <- sample(
+  c("train", "test"),
+  nrow(for_RF),
+  replace = TRUE,
+  prob = c(0.7, 0.3)
+)
+
+train <- for_RF[split == "train", ]
+test <- for_RF[split == "test", ]
+
+table(split)
+```
+
+```{r}
+rf <- randomForest(group ~ ., data = train)
+
+print(rf)
+```
+
+```{r}
+predicted_test <- predict(rf, test)
+
+confusionMatrix(predicted_test, test$group)
+```
+
+```{r}
+plot(rf)
+```
+
+##### Plot
+
+```{r}
+varImpPlot(rf, sort = TRUE, n.var = 10, main = "Top 10 - Variable Importance")
+```
+
+##### Table
+
+```{r}
+importance(rf) |>
+  as.data.frame() |>
+  rownames_to_column(var = "feature_clean") |>
+  slice_max(order_by = MeanDecreaseGini, n = 20) |> # top 20 features
+  left_join(feature_lookup, by = "feature_clean") |>
+  select(feature, MeanDecreaseGini)
+```
