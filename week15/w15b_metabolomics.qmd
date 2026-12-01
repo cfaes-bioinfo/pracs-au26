@@ -44,6 +44,25 @@ language:
 
 --------------------------------------------------------------------------------
 
+<!----
+CHANGED DIRECTLY:
+
+- Removed 4 apparently not-used packages from the loading list,
+  and added all needed packages to the install list (it only had 1)=>
+  code still runs so that seems to be correct, but you can double-check
+- Header levels shifted so the largest is level 2 instead of 1
+- Setup: Navigating to week 15, then running `cp ... week15/...` won't work.
+  And they've opened week 15 before, so can go there right away.
+- "Bioconductor packages" is a duplicate intro from w15a, removed
+- "Why we load the tidyverse last" is a duplicate from w15a, removed
+- Hid the package loading output, and added a note about it
+
+OTHERWISE:
+
+- Markdown comments (search for "<!") left at other places where Claude found errors
+- Claude also pointed out some minor typos - I ignored those
+---->
+
 <hr style="height:10pt; visibility:hidden;" />
 
 ## Introduction
@@ -71,7 +90,7 @@ After collecting raw spectral data from a high resolution mass spectrometer, too
 2. In the terminal, copy today's Quarto document into your folder:
 
    ```bash
-   cp /fs/ess/PAS3493/share/week15/w15a_template.qmd week15b.qmd
+   cp /fs/ess/PAS3493/share/week15/w15b_template.qmd week15b.qmd
    ```
 
    Its headings match this page's sections, and it already has most of today's code,
@@ -105,6 +124,8 @@ library(tidyverse) # for everything
 #library(doParallel) # for parallelizing notame specifically
 #library(philentropy) # for hierarchical clustering
 ```
+
+You should get lots of package startup messages that you can ignore.
 
 ::: {.callout-note collapse="true"}
 #### Haven't installed the packages yet? _(Click to expand)_
@@ -223,6 +244,8 @@ colnames(metabdata)
 ```
 
 It looks like we have an extra blank column at the end - if we look at our raw data we can see OH9243_811_028 is the last sample, so I am going to remove the last column.
+
+<!-- ERROR: typo above: OH9243_811_028 should be OH8243_811_028 -->
 
 ```{r}
 metabdata <- metabdata |>
@@ -551,6 +574,8 @@ MZ_RT_filt_PBremoved <- MZ_RT_filt_PBremoved |>
 
 Right now, samples are in columns and features are in rows. For most analyses we want the opposite: samples in rows and features in columns. We transpose the data using `t()`. This only works on a matrix, so we first move `mz_rt` into the row names so that everything left is numeric.
 
+<!-- ERROR: the text above describes t() and row names, but the code below transposes with pivot_longer() + pivot_wider() -->
+
 ```{r}
 # transpose the data
 metab_t <- MZ_RT_filt_PBremoved |>
@@ -719,6 +744,10 @@ features_distinct |>
 
 ### Surveying missingness
 How many missing values are there for each feature? In this case, missing values are coded as zero.
+
+<!-- ERROR: zeros were already converted to NA in "Prepare data for analysis", so the sentence above is wrong and the na_if() step below does nothing -->
+
+<!-- ERROR: in the chunk below, "#| # total number of samples" is treated as a chunk option line, so the comment is hidden on the page; should be "# total number of samples" -->
 ```{r fig.width=6, fig.height=3}
 #| fig-width: 6
 #| fig-height: 3
@@ -997,6 +1026,8 @@ features_clustered <- as.data.frame(rowData(clustered)) |>
 `compress_clusters(clustered)` keeps one feature per cluster.
 Here we do the same thing on our saved table: we keep the feature that names each cluster, plus every feature that is not part of a cluster.
 
+<!-- ERROR: the "percentage removed" calculation below gives the percentage *retained* (53%); should be n_features_removed / n_features_before_notame * 100 -->
+
 ```{r}
 # clusters are named after the feature with the highest median peak height
 in_cluster <- str_detect(features_clustered$Cluster_ID, "^Cluster_")
@@ -1059,6 +1090,8 @@ metab_imputed_clustered_long <- metab_imputed_clustered_wide |>
 ```
 
 I am going to write out our data so you can use it later without having to run the clustering again. You may need to change this path depending on where you want to write this file out to.
+
+<!-- ERROR: in the chunk below, unique(...) |> nrow() returns NULL (it's a vector); should be length(), as in the hidden chunk after it -->
 
 ```{r}
 #| eval: false
@@ -1511,6 +1544,8 @@ This looks like a feature that is present in LA2213 but possibly absent in the o
 
 We compare two tomato types, here the recurrent parent (OH8243) along with its project (HATS). We can use a test that does not assume normality (Wilcoxon)
 and one that does (t-test). With only a handful of samples per group, the non-parametric test has limited power, so don't be surprised if it finds fewer features.
+
+<!-- ERROR: "its project (HATS)" above should be "its progeny (HATS)" -->
 
 ```{r}
 oh8243_hats <- metab_imputed_clustered_long_log2 |>
